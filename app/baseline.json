@@ -1,0 +1,46 @@
+{
+  "updated": "2026-12-17T00:52:30.017Z",
+  "metrics": {
+    "victory-bogdy": {
+      "crash": 0.69
+    },
+    "victoryx": {
+      "fps": 25.2,
+      "vram": 11
+    },
+    "darlinglucia": {
+      "fps": 25.3,
+      "crash": 0.15
+    },
+    "minixs": {
+      "fps": 24.3
+    },
+    "larp-xmem": {
+      "fps": 26.5
+    },
+    "kestrel-next": {
+      "crash": 0.27
+    },
+    "vodka": {
+      "reports": 601,
+      "crash": 0.15
+    },
+    "clancy-larp": {
+      "fps": 23.5
+    },
+    "tequila": {
+      "reports": 12,
+      "crash": 0.09
+    },
+    "vodka-rdna": {
+      "fps": 28.9,
+      "crash": 0.22
+    },
+    "project-kovak": {
+      "crash": 0.26
+    },
+    "kelvaroq": {
+      "fps": 22.2
+    }
+  }
+}

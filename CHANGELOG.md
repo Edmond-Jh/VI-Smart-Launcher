@@ -1,0 +1,19 @@
+# Changelog
+
+## 0.2.0 · 2026-12-17
+
+- Merged PortWatch project status and benchmark data by project ID. The initial catalog contains 108 projects.
+- Added a comparison between consecutive reports, status filters and a separate last successful refresh time.
+- Added rotating GitHub release checks for projects with a public repository.
+- Kept the previous report on network errors and rejected older or substantially incomplete results.
+- Added Windows build tests, a versioned installer and release checksums.
+
+## 0.1.1 · 2026-12-17
+
+- Added English alongside the Persian interface and saved the selected language across restarts.
+- Added the creator credit to the footer and Info panel.
+
+## 0.1.0 · 2026-12-17
+
+- Introduced the desktop launcher, hardware overview, side-by-side comparison and local SQLite settings.
+- Added file fingerprint checks and a Windows installer.

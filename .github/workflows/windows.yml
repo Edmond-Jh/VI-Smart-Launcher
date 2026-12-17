@@ -1,0 +1,63 @@
+name: Windows build and release
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Match release tag to package version
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+        run: node tools/version.cjs "$env:GITHUB_REF_NAME"
+      - name: Install dependencies
+        run: npm ci --no-fund --no-audit
+      - name: Compile and test Windows executables
+        run: npm run release:local
+      - name: Stage tested files
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-x64
+          path: dist/release/
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: verify
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-x64
+          path: artifacts
+      - name: Verify files and publish the versioned release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "artifacts/$GITHUB_REF_NAME"
+          sha256sum --check SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" Setup.exe VI-Smart-Launcher.exe SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            --title "VI Smart Launcher $GITHUB_REF_NAME" \
+            --notes "Windows x64 preview. Use Setup.exe to install or update. Choose VI-Smart-Launcher.exe for portable use. Both executables are unsigned. The download includes no game files."

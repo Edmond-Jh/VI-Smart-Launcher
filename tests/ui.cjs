@@ -1,0 +1,267 @@
+const { chromium } = require('playwright')
+const fs = require('node:fs'),
+  path = require('node:path'),
+  cp = require('node:child_process'),
+  assert = require('node:assert/strict')
+const temp = fs.mkdtempSync(path.resolve('dist/ui-'))
+const exe = cp.spawn(path.resolve('dist/VI-Smart-Launcher.exe'), ['--test-server', temp], {
+  windowsHide: true,
+})
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+async function test() {
+  const urlfile = path.join(temp, 'endpoint.txt')
+  for (let i = 0; i < 80 && !fs.existsSync(urlfile); i++) await sleep(100)
+  const url = fs.readFileSync(urlfile, 'utf8').trim()
+  const browser = await chromium.launch({
+    channel: process.env.VI_BROWSER || 'chrome',
+    headless: true,
+    timeout: 14000,
+  })
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 860 } })
+    page.setDefaultTimeout(6000)
+    const errors = []
+    page.on('requestfailed', (r) => {
+      if (r.url().startsWith(url)) errors.push(r.failure()?.errorText || 'Local asset error')
+    })
+    page.on('pageerror', (e) => errors.push(String(e)))
+    const snap = (name) =>
+      page.screenshot({ path: 'dist/' + name + '.png', fullPage: true, animations: 'disabled' })
+    const btn = (name) => page.getByRole('button', { name, exact: true })
+    let mode = 'dns',
+      hits = 0,
+      releases = 0
+    const base = require('../app/snapshot.json')
+    const stamp = new Date(Math.max(Date.now() - 10000, Date.parse(base.updated) + 1000)).toISOString()
+    const rows = base.rows.filter((r) => r.status !== 'nominated')
+    const reports = Object.fromEntries(
+      rows.map((r) => [
+        r.id,
+        {
+          name: r.name,
+          rt: r.rt,
+          status: r.status,
+          reports: r.reports,
+          memoryAtLeast: { ram: !!r.minRam, vram: !!r.minVram },
+          byVendor: Object.fromEntries(r.vendor.split(', ').map((v) => [v, { reports: r.reports }])),
+          gta: { fps: r.id === 'vodka' ? 30 : r.fps, ramGb: r.ram, vramGb: r.vram },
+          crashesPerHour: r.crash,
+        },
+      ]),
+    )
+    const catalog = base.rows.map((r) => ({
+      name: r.name,
+      id: r.id,
+      repo: r.repo,
+      status: r.id === 'cnf' ? 'retired' : r.status,
+    }))
+    catalog.push({ id: 'fixture-new', name: 'Sample build', status: 'nominated' })
+    const ok = (value) => ({ ok: true, value: JSON.stringify(value) })
+    await page.route(url + 'feed', (route) => {
+      hits++
+      const data = {
+        updated: mode === 'old' ? base.updated : stamp,
+        builds: mode === 'short' ? { vodka: reports.vodka } : reports,
+      }
+      return route.fulfill({ json: mode === 'dns' ? { ok: false, error: 'dns' } : ok(data) })
+    })
+    await page.route(url + 'catalog', (route) =>
+      route.fulfill({
+        json:
+          mode === 'dns' || mode === 'partial' ? { ok: false, error: 'dns' } : ok({ builds: catalog }),
+      }),
+    )
+    await page.route(url + 'release', (route) => {
+      releases++
+      assert.equal(route.request().postData(), 'skuza-oss/vodka')
+      return route.fulfill({
+        json: ok({ draft: false, prerelease: false, tag_name: 'v0.7.7-test', published_at: stamp }),
+      })
+    })
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 12000 })
+    const credit = 'Designed and created by Edmond'
+    const verifyCredit = async (label, close, lang) => {
+      await page.locator('footer').getByText(credit, { exact: true }).waitFor()
+      assert.equal(await page.locator('html').getAttribute('lang'), lang)
+      assert.equal(await page.locator('html').getAttribute('dir'), lang === 'fa' ? 'rtl' : 'ltr')
+      await btn(label).click()
+      const about = page.getByRole('dialog', { name: label })
+      await about.getByText(credit, { exact: true }).waitFor()
+      await about.getByText('VI Smart Launcher · v' + require('../package.json').version).waitFor()
+      await snap('info-' + lang)
+      await btn(close).click()
+    }
+    await btn('English').waitFor()
+    await page.locator('.coast').waitFor()
+    await page.waitForLoadState('load')
+    await snap('home-fa')
+    await verifyCredit('اطلاعات برنامه و منابع', 'بستن', 'fa')
+    await btn('English').click()
+    await btn('Browse projects').waitFor()
+    await verifyCredit('Info & sources', 'Close', 'en')
+    await btn('Settings').click()
+    const languages = page.getByRole('group', { name: 'Language' })
+    assert.equal(
+      await languages.getByRole('button', { name: 'English' }).getAttribute('aria-pressed'),
+      'true',
+    )
+    await languages.getByRole('button', { name: 'فارسی' }).click()
+    const persisted = page.waitForResponse(
+      (r) => r.url() === url + 'prefs' && JSON.parse(r.request().postData()).fa === false,
+    )
+    await page
+      .getByRole('group', { name: 'زبان برنامه' })
+      .getByRole('button', { name: 'English' })
+      .click()
+    await persisted
+    await btn('Close').click()
+    await page.reload()
+    await btn('Browse projects').waitFor()
+    await snap('home-en')
+    await btn('Browse projects').click()
+    await page.locator('.syncWarning').filter({ hasText: 'DNS' }).waitFor()
+    assert.equal(await page.locator('tbody tr').count(), 108)
+    await btn('Retired 44').click()
+    assert.equal(await page.locator('tbody tr').count(), 44)
+    await btn('All 108').click()
+    await page.locator('summary').click()
+    assert.equal(await page.locator('.delta').count(), 12)
+    await page.locator('.history').getByText('25.2 → 25.1', { exact: true }).waitFor()
+    await page.locator('summary').click()
+    await page.screenshot({ path: 'dist/tracker.png' })
+    await page.getByPlaceholder('Search projects…').fill('cnf')
+    assert.equal(await page.locator('tbody tr').count(), 1)
+    await btn('Star LarpCity').click()
+    await btn('Compare').click()
+    await page.locator('dialog[open]').waitFor()
+    await snap('compare')
+    await btn('Close').click()
+    await btn('My system').click()
+    await btn('Rescan').click()
+    await page.locator('.toast').filter({ hasText: 'Hardware scan complete.' }).waitFor()
+    await btn('File check').click()
+    assert.equal(await btn('Run scan').isDisabled(), true)
+    await btn('Overview').click()
+    await btn('Add local game').click()
+    await btn('Choose EXE').waitFor()
+    await btn('Close').click()
+    await page.reload()
+    await btn('Projects').click()
+    await page.getByLabel('Filter', { exact: true }).selectOption('star')
+    assert.equal(await page.locator('tbody tr').count(), 1)
+    await page.locator('.source').click()
+    await page.locator('input[type=file]').setInputFiles({
+      name: 'community.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(
+        JSON.stringify({
+          updated: '2026-12-11T00:00:00Z',
+          builds: {
+            t: {
+              name: 'Fixture',
+              reports: 40,
+              byVendor: { NVIDIA: { reports: 40 } },
+              gta: { fps: 25, vramGb: 6, ramGb: 12 },
+              crashesPerHour: 0.1,
+            },
+          },
+        }),
+      ),
+    })
+    await page.getByText('Report loaded', { exact: false }).first().waitFor()
+    await btn('Close').click()
+    await page.locator('tbody').getByText('Fixture').waitFor()
+    await page.locator('.source').click()
+    await btn('Restore snapshot').click()
+    await btn('Close').click()
+    await page.locator('tbody').getByText('LarpCity · CNF').waitFor()
+    await page.locator('.source').click()
+    await page
+      .locator('input[type=file]')
+      .setInputFiles({ name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('{}') })
+    await page.locator('dialog').getByText('This is not a valid PortWatch community file.').waitFor()
+    await btn('Close').click()
+    await page.locator('tbody').getByText('LarpCity · CNF').waitFor()
+    await btn('فارسی').click()
+    await page.locator('summary').click()
+    await page.screenshot({ path: 'dist/tracker-fa.png' })
+    await page.locator('summary').click()
+    await btn('English').click()
+    mode = 'ok'
+    await btn('Refresh data').click()
+    await page.locator('summary').click()
+    await page.locator('.history').getByText('Sample build', { exact: true }).waitFor()
+    await page.locator('.history').getByText('Testing → Retired', { exact: true }).waitFor()
+    await page.locator('.history').getByText('v0.7.6 → v0.7.7-test', { exact: true }).waitFor()
+    await page.locator('.history').getByText('27.8 → 30', { exact: true }).waitFor()
+    await btn('New 1').click()
+    assert.equal(await page.locator('tbody tr').count(), 1)
+    await btn('All 109').click()
+    assert.equal(await page.locator('tbody tr').count(), 109)
+    assert.equal(releases, 1)
+    await page.screenshot({ path: 'dist/changes.png' })
+    await btn('Refresh data').click()
+    await btn('Refresh data').waitFor()
+    assert.equal(releases, 1)
+    mode = 'old'
+    await btn('Refresh data').click()
+    await page.getByText('Older report ignored.', { exact: false }).waitFor()
+    mode = 'short'
+    await btn('Refresh data').click()
+    await page.getByText('Incomplete report ignored.', { exact: false }).waitFor()
+    assert.equal(await page.locator('tbody tr').count(), 109)
+    mode = 'partial'
+    await btn('Refresh data').click()
+    await page.getByText('Catalog incomplete.', { exact: false }).waitFor()
+    assert.equal(await page.locator('tbody tr').count(), 109)
+    mode = 'dns'
+    await page.reload()
+    await btn('Projects').click()
+    await page.locator('.syncWarning').filter({ hasText: 'DNS' }).waitFor()
+    assert.equal(await page.locator('tbody tr').count(), 109)
+    await page.locator('tbody').getByText('v0.7.7-test', { exact: true }).waitFor()
+    const checks = hits
+    await page.locator('.tracker input').uncheck()
+    await page.waitForTimeout(100)
+    await page.reload()
+    await btn('Projects').click()
+    assert.equal(await page.locator('.tracker input').isChecked(), false)
+    assert.equal(hits, checks)
+    await page.clock.install()
+    await page.locator('.tracker input').check()
+    await page.locator('.syncWarning').filter({ hasText: 'DNS' }).waitFor()
+    assert.equal(hits, checks + 1)
+    await page.clock.fastForward(14 * 60000)
+    assert.equal(hits, checks + 1)
+    await page.clock.fastForward(60000 + 1000)
+    await page.locator('.syncWarning').filter({ hasText: 'DNS' }).waitFor()
+    assert.equal(hits, checks + 2)
+    console.log(
+      'Tracker PASS: start and interval, opt out, status filters, releases, metrics and cache recovery across failed syncs',
+    )
+    await btn('Overview').click()
+    await page.setViewportSize({ width: 800, height: 720 })
+    await snap('narrow')
+    await verifyCredit('Info & sources', 'Close', 'en')
+    await page.setViewportSize({ width: 390, height: 780 })
+    await verifyCredit('Info & sources', 'Close', 'en')
+    await btn('فارسی').click()
+    await verifyCredit('اطلاعات برنامه و منابع', 'بستن', 'fa')
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+    await btn('پروژه‌ها').click()
+    await page.screenshot({ path: 'dist/tracker-fa-narrow.png' })
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+    assert.deepEqual(errors, [])
+    console.log(
+      'UI PASS: English and Persian, footer and Info creator credits, saved language, filters, pair, scan, file check, game picker entry, import, reset, 800px and 390px',
+    )
+  } finally {
+    await browser.close()
+  }
+}
+test()
+  .catch((e) => {
+    console.error(e)
+    process.exitCode = 1
+  })
+  .finally(() => exe.kill())
