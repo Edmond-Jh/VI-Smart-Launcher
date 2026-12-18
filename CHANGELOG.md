@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0 — 2026-12-18
+
+- Added minimum FPS and report count filters, a measured-only option and a live result count in Persian and English.
+- Added a way to clear active filters directly above the results.
+
 ## 0.2.0 · 2026-12-17
 
 - Merged PortWatch project status and benchmark data by project ID. The initial catalog contains 108 projects.

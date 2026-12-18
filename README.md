@@ -29,6 +29,7 @@ The preview executables are unsigned. The app starts in Persian. Select **Englis
 The bundled snapshot covers 108 projects on 17 December 2026. Only 12 have an FPS measurement. The tracker keeps those gaps visible and distinguishes a retired project from one missing in a later report.
 
 - **Projects** filters by status, GPU vendor, favorites and available memory. Select a project name to compare it with another.
+- Choose **Measured only** to hide missing FPS values. Combine **Minimum FPS** and **Minimum reports** with the other filters. The bundled snapshot has three projects with at least 25 FPS and 100 reports.
 - **Latest changes** shows which measurements, statuses and releases changed between reports.
 - **My system** lets you select the GPU and drive to use for comparison.
 - **File check** computes a SHA-256 hash and offers a local scan when Microsoft Defender is available.

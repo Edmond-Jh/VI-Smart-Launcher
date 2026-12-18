@@ -644,6 +644,29 @@ footer button {
 .advice bdi {
   font-weight: 650;
 }
+.benchFilters, .benchFilters label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.benchFilters {
+  margin-bottom: 16px;
+  column-gap: 16px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.benchFilters span {
+  margin-inline-start: auto;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 570px) {
+  .benchFilters label {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
 .filters {
   display: flex;
   gap: 12px;

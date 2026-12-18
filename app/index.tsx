@@ -108,6 +108,8 @@ function App() {
     [busy, wait] = useState(''),
     [filter, setFilter] = useState('all'),
     [query, search] = useState(''),
+    [minFps, setMinFps] = useState(-1),
+    [minReports, setMinReports] = useState(0),
     [order, sort] = useState('fit')
   const [a, setA] = useState(''),
     [b, setB] = useState(''),
@@ -179,6 +181,8 @@ function App() {
     setA('')
     setB('')
     setFilter('all')
+    setMinFps(-1)
+    setMinReports(0)
     search('')
   }
   async function task(key: string, fn: () => Promise<void>) {
@@ -246,6 +250,8 @@ function App() {
   const starred = (x: Build) => prefs.stars.includes('id:' + x.id) || prefs.stars.includes(x.name)
   const all = ranked.filter(
     (x) =>
+      (minFps < 0 || (x.fps !== null && x.fps >= minFps)) &&
+      x.reports >= minReports &&
       (stageFilter === 'all' || (stageFilter === 'new' ? fresh.has(x.id) : x.status === stageFilter)) &&
       [prettyName(x), x.name, x.id, x.vendor, x.version]
         .join(' ')
@@ -749,6 +755,29 @@ function App() {
                 <option value="mem">{tr('کمترین VRAM', 'Lowest VRAM')}</option>
                 <option value="reports">{tr('تعداد گزارش', 'Most reports')}</option>
               </select>
+            </div>
+            <div className="benchFilters">
+              <label>
+                {tr('حداقل FPS', 'Minimum FPS')}
+                <select value={minFps} onChange={(e) => setMinFps(Number(e.target.value))}>
+                  <option value={-1}>{tr('همه', 'Any')}</option>
+                  <option value={0}>{tr('فقط اندازه‌گیری‌شده', 'Measured only')}</option>
+                  {[20, 25, 30, 45, 60].map(n => <option key={n} value={n}>{n}</option>)}
+                </select>
+              </label>
+              <label>
+                {tr('حداقل تعداد گزارش', 'Minimum reports')}
+                <select value={minReports} onChange={(e) => setMinReports(Number(e.target.value))}>
+                  <option value={0}>{tr('همه', 'Any')}</option>
+                  {[20, 50, 100, 250, 500].map(n => <option key={n} value={n}>{n}</option>)}
+                </select>
+              </label>
+              <span role="status">{tr(`${all.length} از ${ranked.length} پروژه`, `${all.length} of ${ranked.length} projects`)}</span>
+              {all.length > 0 && (minFps >= 0 || minReports || query || filter !== 'all' || stageFilter !== 'all') ? (
+                <button className="btn small" onClick={clearFilters}>
+                  {tr('پاک کردن فیلترها', 'Clear filters')}
+                </button>
+              ) : null}
             </div>
             {table(all)}
             <p className="foot">{warning}</p>
