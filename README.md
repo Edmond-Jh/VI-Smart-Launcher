@@ -24,6 +24,12 @@ Use **Releases** on the repository page. Download one executable for **Windows 1
 
 The preview executables are unsigned. The app starts in Persian. Select **English** in the top bar to switch languages. The interface remembers your choice.
 
+## Update the launcher
+
+Starting with 0.4.0, **Settings → Launcher updates** checks the latest stable GitHub release at startup. Turn this off independently of benchmark refresh, or use **Check for updates** at any time. On first upgrade, the existing automatic refresh preference supplies the default.
+
+Review the release notes before choosing **Download and open Setup**. The launcher checks the installer size, GitHub asset SHA-256 digest and embedded version. These checks rely on the GitHub repository and do not provide a publisher signature. Windows may warn about the unsigned installer. Setup asks before replacing the desktop copy and keeps a backup. Portable copies elsewhere require a separate manual download.
+
 ## Explore the tracker
 
 The bundled snapshot covers 108 projects on 17 December 2026. Only 12 have an FPS measurement. The tracker keeps those gaps visible and distinguishes a retired project from one missing in a later report.

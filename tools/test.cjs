@@ -137,9 +137,9 @@ run(
   '/r:System.Web.Extensions.dll',
   '/main:Probe',
   '/out:' + p.join(root, 'probe.exe'),
-  ...['native/Launcher.cs', 'native/Device.cs', 'tests/Probe.cs'].map((f) => p.resolve(f)),
+  ...['native/Launcher.cs', 'native/Updater.cs', 'native/Device.cs', 'tests/Probe.cs'].map((f) => p.resolve(f)),
 )
-run(p.join(root, 'probe.exe'), root)
+run(p.join(root, 'probe.exe'), root, ...process.argv.slice(2).filter(x => x === '--live-update'))
 async function test() {
   const sourceRows = initial.rows.filter((r) => r.status !== 'nominated')
   const basePayload = JSON.stringify({
@@ -204,6 +204,7 @@ async function test() {
     assert.equal((await state()).prefs, prefs)
     await post('cache', JSON.stringify(report))
     assert.equal((await (await post('release', 'invalid/path/extra')).json()).error, 'invalid')
+    assert.equal((await (await post('install-update', 'v9.9.9')).json()).error, 'test-mode')
     // The test suite runs offline unless a live smoke check is requested.
     if (process.argv.includes('--live')) {
       await post('catalog')

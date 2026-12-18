@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0 — 2026-12-18
+
+- Added optional startup checks, release notes and user-initiated installer downloads for stable launcher releases.
+- Verify the selected release, file size, GitHub asset digest and installer version before handing off to Windows.
+
 ## 0.3.0 — 2026-12-18
 
 - Added minimum FPS and report count filters, a measured-only option and a live result count in Persian and English.

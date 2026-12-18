@@ -50,8 +50,9 @@ function Mark() {
   )
 }
 type Saved = { path: string; hash: string }
-type Prefs = { fa: boolean; auto: boolean; gpu: string; drive: string; stars: string[] }
-const def: Prefs = { fa: true, auto: true, gpu: '', drive: '', stars: [] }
+type Prefs = { fa: boolean; auto: boolean; updates: boolean; gpu: string; drive: string; stars: string[] }
+const def: Prefs = { fa: true, auto: true, updates: true, gpu: '', drive: '', stars: [] }
+type Upgrade = { tag: string; hash: string; size: number }
 const names: IconName[] = ['LayoutGrid', 'GitCompareArrows', 'Cpu', 'ShieldCheck']
 const empty: Machine = { cpu: '—', threads: 0, ram: 0, os: '—', gpus: [], disks: [] }
 async function request(action: string, body = '') {
@@ -163,6 +164,37 @@ function App() {
     timer.current = window.setTimeout(() => notify(''), 5500)
   }
   const saving = useRef(Promise.resolve())
+  const [upgrade, setUpgrade] = useState<Upgrade | null>(null)
+  const [updateState, setUpdateState] = useState<
+    'idle' | 'checking' | 'current' | 'failed' | 'invalid' | 'installing' | 'opened'
+  >('idle')
+  const installing = updateState === 'installing'
+  async function checkLauncher() {
+    setUpdateState('checking')
+    setUpgrade(null)
+    try {
+      const release: Upgrade | null = await request('check-update')
+      setUpgrade(release)
+      setUpdateState(release ? 'idle' : 'current')
+    } catch (e) {
+      setUpdateState(e instanceof Error && e.message === 'update-invalid' ? 'invalid' : 'failed')
+    }
+  }
+  useEffect(() => {
+    if (ready && prefs.updates) void checkLauncher()
+  }, [ready, prefs.updates])
+  async function installLauncher() {
+    if (!upgrade || busy || installing) return
+    setUpdateState('installing')
+    try {
+      await saving.current
+      await request('install-update', upgrade.tag + '|' + upgrade.hash)
+      setUpdateState('opened')
+    } catch (e) {
+      setUpgrade(null)
+      setUpdateState(e instanceof Error && e.message === 'update-invalid' ? 'invalid' : 'failed')
+    }
+  }
   function update(delta: Partial<Prefs>) {
     const next = { ...prefs, ...delta }
     if (next.fa !== prefs.fa) notify('')
@@ -211,6 +243,7 @@ function App() {
         const user: Prefs = {
           fa: pp.fa !== false,
           auto: pp.auto !== false,
+          updates: typeof pp.updates === 'boolean' ? pp.updates : pp.auto !== false,
           gpu: typeof pp.gpu === 'string' ? pp.gpu : '',
           drive: typeof pp.drive === 'string' ? pp.drive : '',
           stars: Array.isArray(pp.stars) ? pp.stars.filter((v: any) => typeof v === 'string') : [],
@@ -239,7 +272,7 @@ function App() {
   useEffect(() => {
     if (modal) dialog.current?.showModal()
     else dialog.current?.close()
-  }, [modal])
+  }, [modal, installing])
   const gpu = machine.gpus.find((g) => g.name === prefs.gpu) || machine.gpus[0]
   const drive =
     machine.disks.find((d) => d.id === prefs.drive) ||
@@ -588,6 +621,16 @@ function App() {
     [tr('کرش در ساعت', 'Crashes / hour'), (x) => x.crash ?? '—'],
     [tr('وضعیت', 'Assessment'), stat],
   ]
+  if (installing || updateState === 'opened')
+    return (
+      <section className="splash" role="status">
+        <Mark />
+        <h2>VI Smart Launcher <bdi>{upgrade?.tag}</bdi></h2>
+        <p>{installing
+          ? tr('در حال دانلود و بررسی نصاب… این پنجره را باز نگه دار.', 'Downloading and verifying Setup.exe… Keep this window open.')
+          : tr('نصاب باز شد. این پنجره را ببند و نصب را در پنجرهٔ Setup ادامه بده.', 'Setup opened. Close this window and finish the update in Setup.')}</p>
+      </section>
+    )
   if (!ready)
     return (
       <section className="splash">
@@ -634,6 +677,14 @@ function App() {
         </div>
       </header>
       <div className="wrap body">
+        {upgrade && (
+          <div className="advice line">
+            <span>{tr('نسخهٔ جدید لانچر آماده است', 'Launcher update available')} <bdi>{upgrade.tag}</bdi></span>
+            <button className="btn small" onClick={() => show('prefs')}>
+              {tr('مشاهدهٔ آپدیت', 'Review update')}
+            </button>
+          </div>
+        )}
         {offline && (
           <div className="advice">
             {tr(
@@ -1058,6 +1109,40 @@ function App() {
                   onChange={(e) => update({ auto: e.target.checked })}
                 />
               </label>
+              <section className="updater">
+                <div className="line">
+                  <strong>{tr('آپدیت لانچر', 'Launcher updates')} · <bdi>v{APP_VERSION}</bdi></strong>
+                  <button className="btn small" disabled={updateState === 'checking'} onClick={checkLauncher}>
+                    <I n="RefreshCw" s={15} cls={updateState === 'checking' ? 'spin' : ''} />
+                    {updateState === 'checking' ? tr('در حال بررسی…', 'Checking…') : tr('بررسی آپدیت', 'Check for updates')}
+                  </button>
+                </div>
+                <label className="choice">
+                  {tr('بررسی نسخهٔ جدید در GitHub هنگام شروع', 'Check GitHub for launcher updates at startup')}
+                  <input type="checkbox" checked={prefs.updates} disabled={updateState === 'checking'}
+                    onChange={(e) => update({ updates: e.target.checked })} />
+                </label>
+                <div role="status">
+                  {updateState === 'current' && tr('نسخهٔ جدیدتری منتشر نشده.', 'No newer stable release is available.')}
+                  {updateState === 'failed' && tr('ارتباط با گیت‌هاب یا باز کردن نصاب ممکن نشد. دوباره تلاش کن.', 'Could not reach GitHub or open Setup. Try again.')}
+                  {updateState === 'invalid' && tr('نسخه یا فایل تأیید نشد. نصاب اجرا نشد. دوباره بررسی کن.', 'Update verification failed. Setup did not run. Check again.')}
+                </div>
+                {upgrade && (
+                  <>
+                    <a href={'https://github.com/Edmond-Jh/VI-Smart-Launcher/releases/tag/' + upgrade.tag} target="_blank" rel="noreferrer">
+                      {tr('تغییرات نسخه', 'Release notes')} <bdi>{upgrade.tag}</bdi> ↗
+                    </a>
+                    <p>{tr(
+                      'پس از بررسی SHA-256، لانچر بسته و نصاب بدون امضای دیجیتال باز می‌شود. نصب روی دسکتاپ با تأیید تو انجام می‌شود. فایل پرتابل در پوشه‌های دیگر تغییر نمی‌کند.',
+                      'After SHA-256 verification, the launcher exits and unsigned Setup opens. Confirm in Setup to install on the desktop. Portable copies elsewhere stay unchanged.',
+                    )}</p>
+                    <button className="btn primary" disabled={!!busy || tracker.fetching} onClick={installLauncher}>
+                      <I n="CloudDownload" />
+                      {tr('دانلود و اجرای نصاب', 'Download and open Setup')} <bdi>{(upgrade.size / 1048576).toFixed(1)} MB</bdi>
+                    </button>
+                  </>
+                )}
+              </section>
               <button className="choice" onClick={() => show('game')}>
                 {tr('مدیریت بازی محلی', 'Manage local game')}
                 <I n={arrow} />

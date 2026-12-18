@@ -78,6 +78,17 @@ async function test() {
         json: ok({ draft: false, prerelease: false, tag_name: 'v0.7.7-test', published_at: stamp }),
       })
     })
+    let updateChecks = 0, installs = 0
+    const upgrade = {tag: 'v0.10.0', hash: 'a'.repeat(64), size: 1048576}
+    await page.route(url + 'check-update', route => {
+      updateChecks++
+      return route.fulfill({ json: { ok: true, value: updateChecks === 1 ? null : upgrade } })
+    })
+    await page.route(url + 'install-update', route => {
+      installs++
+      assert.equal(route.request().postData(), upgrade.tag + '|' + upgrade.hash)
+      return route.fulfill({ json: installs === 1 ? {ok:false, error:'update-invalid'} : {ok:true,value:true} })
+    })
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 12000 })
     const credit = 'Designed and created by Edmond'
     const verifyCredit = async (label, close, lang) => {
@@ -100,6 +111,15 @@ async function test() {
     await btn('Browse projects').waitFor()
     await verifyCredit('Info & sources', 'Close', 'en')
     await btn('Settings').click()
+    await page.getByText('No newer stable release is available.').waitFor()
+    assert.equal(updateChecks, 1)
+    await page.getByLabel('Check GitHub for launcher updates at startup').uncheck()
+    await btn('Check for updates').click()
+    await page.getByText('Release notes v0.10.0', {exact:false}).waitFor()
+    assert.equal(installs, 0)
+    await page.getByRole('button', {name:/Download and open Setup/}).click()
+    await page.getByText(/Update verification failed/).waitFor()
+    assert.equal(installs, 1)
     const languages = page.getByRole('group', { name: 'Language' })
     assert.equal(
       await languages.getByRole('button', { name: 'English' }).getAttribute('aria-pressed'),
@@ -118,6 +138,7 @@ async function test() {
     await page.reload()
     await btn('Browse projects').waitFor()
     await snap('home-en')
+    assert.equal(updateChecks, 2)
     await btn('Browse projects').click()
     await page.locator('.syncWarning').filter({ hasText: 'DNS' }).waitFor()
     assert.equal(await page.locator('tbody tr').count(), 108)
@@ -267,6 +288,16 @@ async function test() {
     await btn('پروژه‌ها').click()
     await page.screenshot({ path: 'dist/tracker-fa-narrow.png' })
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+    assert.deepEqual(errors, [])
+    await btn('English').click()
+    await btn('Settings').click()
+    await page.getByLabel('Check GitHub for launcher updates at startup').check()
+    await page.getByRole('button', {name:/Download and open Setup/}).waitFor()
+    await btn('Close').click()
+    await btn('Review update').click()
+    await page.getByRole('button', {name:/Download and open Setup/}).click()
+    await page.getByText(/Setup opened/).waitFor()
+    assert.equal(installs, 2)
     assert.deepEqual(errors, [])
     console.log(
       'UI PASS: English and Persian, footer and Info creator credits, saved language, filters, pair, scan, file check, game picker entry, import, reset, 800px and 390px',

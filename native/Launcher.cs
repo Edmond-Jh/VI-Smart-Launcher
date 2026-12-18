@@ -28,6 +28,8 @@ internal static class Launcher {
     static int busy;
     static long lastSeen;
     static bool testing;
+    static volatile bool updating;
+    static readonly Version Current=typeof(Launcher).Assembly.GetName().Version;
     static readonly Dictionary<string,byte[]> assets=new Dictionary<string,byte[]>();
     static JavaScriptSerializer Json(){return new JavaScriptSerializer{MaxJsonLength=MaxBody*3};}
     static byte[] Encode(object data){return Utf8.GetBytes(Json().Serialize(data));}
@@ -58,6 +60,7 @@ internal static class Launcher {
                 if(testing)File.WriteAllText(Path.Combine(root,"endpoint.txt"),url);
                 else OpenWindow(url);
                 while((Stopwatch.GetTimestamp()-Interlocked.Read(ref lastSeen))/Stopwatch.Frequency<(testing?900:180)||busy!=0){
+                    if(updating)break;
                     if(!server.Pending()){Thread.Sleep(65);continue;}
                     var client=server.AcceptTcpClient();
                     ThreadPool.QueueUserWorkItem(_=>Handle(client));
@@ -121,7 +124,8 @@ internal static class Launcher {
                 Touch();
                 try{
                     var output=Dispatch(key,Utf8.GetString(input));
-                    Reply(s,"application/json; charset=utf-8",Encode(new{ok=true,value=output}));
+                    try{Reply(s,"application/json; charset=utf-8",Encode(new{ok=true,value=output}));}
+                    finally{if(key=="install-update")updating=true;}
                 }catch(Exception ex){
                     string code=ex is WebException?NetworkError((WebException)ex):ex is InvalidOperationException?ex.Message:"failed";
                     Reply(s,"application/json; charset=utf-8",Encode(new{ok=false,error=code}));
@@ -134,6 +138,10 @@ internal static class Launcher {
             case "ping":return true;
             case "state":return new{machine=Device.Scan(),prefs=db.Get("prefs"),cache=db.Get("cache"),game=Game(),file=""};
             case "scan":return Device.Scan();
+            case "check-update":
+                var package=Updater.Latest(Current);
+                if(package==null)return null;
+                return new{tag=package.Tag,hash=package.Hash,size=package.Size};
             case "prefs":if(body.Length>4096)throw new IOException();db.Set(key,body);return true;
             case "cache":db.Set(key,body);return true;
             case "feed":return Fetch("https://portwatch-vi.xyz/data/community.json",12000);
@@ -150,6 +158,7 @@ internal static class Launcher {
                 case "add":case "verify":return Choose(key=="add");
                 case "remove":db.Set("pinned","");return true;
                 case "launch":return Run();
+                case "install-update":Updater.Install(Current,body,Root);return true;
                 case "defender":return Defender();
             }
             throw new InvalidOperationException("invalid");
@@ -169,7 +178,7 @@ internal static class Launcher {
         if(e.Status==WebExceptionStatus.TrustFailure||e.Status==WebExceptionStatus.SecureChannelFailure)return "tls";
         return "offline";
     }
-    static string Fetch(string url,int timeout){
+    internal static string Fetch(string url,int timeout){
         ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
         var req=(HttpWebRequest)WebRequest.Create(url);
         req.AllowAutoRedirect=false;req.Timeout=timeout;req.ReadWriteTimeout=timeout;

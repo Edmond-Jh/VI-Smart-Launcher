@@ -750,6 +750,21 @@ dialog p {
   margin: 8px 0;
   cursor: pointer;
 }
+.updater {
+  border-block: 1px solid var(--e);
+  margin: 16px 0;
+  padding: 16px 0;
+}
+.updater [role='status']:not(:empty), .updater p {
+  margin: 10px 0;
+  line-height: 1.6;
+  font-size: 14px;
+}
+.updater a {
+  display: inline-block;
+  margin-top: 8px;
+  color: var(--accent);
+}
 .choice.picked {
   border-color: #ff918b80;
   background: #ff8b8809;
