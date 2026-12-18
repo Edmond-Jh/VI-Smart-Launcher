@@ -1,0 +1,2 @@
+31e24ecbb81f5aab5b81a46a9fd70d63dd1de7eec91ebd628b60d1779233175e  VI-Smart-Launcher.exe
+c934c125e5ec32f7accf4de36cb39c60524b0b11393ede58aca8637412cd0963  Setup.exe
