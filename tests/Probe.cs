@@ -59,6 +59,17 @@ internal static class Probe {
             string root=Path.GetFullPath(args[0]);
             Denied("invalid","Dispatch","discover","");
             Denied("invalid","Dispatch","import-game","");
+            var found=new System.Collections.Generic.HashSet<string>();
+            var good=Path.Combine(root,"Games","GTA VI - Test","bin");
+            Directory.CreateDirectory(good);
+            string candidate=Path.Combine(good,"GTA6.exe");
+            File.Copy(Path.Combine(root,"Test Game.exe"),candidate);
+            File.WriteAllText(Path.Combine(good,"GTAVI.exe"),"invalid");
+            Directory.CreateDirectory(Path.Combine(root,"GTA V"));
+            File.Copy(candidate,Path.Combine(root,"GTA V","GTA6.exe"));
+            Call("ScanVI",root,found);
+            Check(found.Count==1 && found.Contains(candidate));
+            Denied("local","Dispatch","save-vi",candidate);
             TestUpdate(root,args.Length>1 && args[1]=="--live-update");
             string sample=Path.Combine(root,"Test Game.exe");
             string marker=Path.Combine(root,"launched.txt");

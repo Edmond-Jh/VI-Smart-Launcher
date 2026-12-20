@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1 - 2026-12-20
+
+- Check common local GTA VI folders at startup. Review paths, rescan, or choose an executable manually in either language.
+
 ## 0.5.0 — 2026-12-20
 
 - Show up to three hardware matches with vendor-specific frame rates and source links. Separate over-capacity comparisons from recommendations.

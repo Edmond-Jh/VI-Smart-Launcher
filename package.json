@@ -1,7 +1,7 @@
 {
   "name": "vi-smart-launcher",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.5.1",
   "author": "Edmond",
   "description": "Windows launcher for local games and offline comparison of community performance reports.",
   "license": "MIT",

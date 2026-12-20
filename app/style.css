@@ -1303,3 +1303,8 @@ html[dir='rtl'] .projectText > bdi {
 .directProject h3 {margin:6px 0; text-align:left;}
 [dir=rtl] .directProject h3 {text-align:right;}
 .directProject>div:first-child {flex:1 1 420px; min-width:0;}
+.viDetect { margin: 14px 0; padding: 14px; border: 1px solid #ffffff24; border-radius: 14px; }
+.viDetect .group, .viMatch { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
+.viDetect .foot { margin:10px 0 0; }
+.viMatch { margin-top:12px; padding-top:10px; border-top:1px solid #ffffff20; }
+.viMatch bdi { flex:1 1 190px; overflow-wrap:anywhere; font-size:13px; }

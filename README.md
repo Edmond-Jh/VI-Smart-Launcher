@@ -36,7 +36,7 @@ Direct installation is independent of the ranking. Other projects link to their 
 
 ## Local GTA VI builds
 
-Open **Builds → Add build** and select a trusted executable you already have permission to use. Only the files you select are listed. Search by name or path to distinguish copies in different folders.
+Open **Builds** to review possible GTA VI executables found at startup. **Rescan folders** checks fixed drive roots and common Games, Rockstar Games, Epic Games and Steam library locations for GTA VI or GTA 6 folders. It checks up to 1,024 folders per location and returns up to 64 candidates. Folder names and executable headers cannot verify authenticity. **Save path** records a trusted selection locally without starting it. Use **Add build** for custom locations or filenames. Search saved builds by name or path.
 
 ![Two example GTA VI build profiles](docs/images/library.png)
 

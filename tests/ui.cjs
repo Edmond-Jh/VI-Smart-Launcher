@@ -190,6 +190,23 @@ async function test() {
     await btn('Overview').click()
     await btn('Add local build').click()
     await btn('Choose EXE').waitFor()
+    const viPath='D:\\Games\\GTA VI\\GTA6.exe'
+    let savedPath=''
+    await page.route(url+'detect-vi',route=>route.fulfill({json:{ok:true,value:[viPath]}}))
+    await page.route(url+'save-vi',route=>{
+      savedPath=route.request().postData()
+      return route.fulfill({json:{ok:true,value:[]}})
+    })
+    await page.locator('dialog').getByText('Rescan folders').click()
+    await page.getByText(viPath,{exact:true}).waitFor()
+    assert.equal(savedPath,'')
+    await btn('Save path').click()
+    await btn('Choose EXE').waitFor({state:'hidden'})
+    assert.equal(savedPath,viPath)
+    await page.unroute(url+'detect-vi')
+    await btn('Add local build').click()
+    await btn('Rescan folders').click()
+    await btn('Save path').waitFor({state:'hidden'})
     await btn('Close').click()
     let shelf = []
     for (const key of ['library','add','profile','favorite','remove','launch']) {

@@ -391,6 +391,38 @@ function App() {
       if (key !== 'folder') setGames(data)
       done?.(data)
     })
+  const [matches, setMatches] = useState<string[]>([])
+  const [scanStatus, setScanStatus] = useState<'pending'|'done'|'error'>('pending')
+  const detectVI = async () => {
+    setScanStatus('pending')
+    setMatches([])
+    try {
+      setMatches(await request('detect-vi'))
+      setScanStatus('done')
+    } catch { setScanStatus('error') }
+  }
+  useEffect(() => { if (ready) void detectVI() }, [ready])
+  const candidates = matches.filter(path => !games.some(g => g.path.toLowerCase() === path.toLowerCase()))
+  const detection = <section className="viDetect">
+    <div className="group">
+      <strong>{tr('تشخیص خودکار GTA VI','GTA VI auto-detect')}</strong>
+      <button className="btn small" disabled={!!busy || scanStatus==='pending'} onClick={detectVI}>
+        <I n="Search"/>{tr('جست‌وجوی دوباره','Rescan folders')}
+      </button>
+    </div>
+    <p className="foot" role="status">{scanStatus==='pending'
+      ? tr('در حال بررسی مسیرهای رایج بازی…','Checking common game folders…')
+      : scanStatus==='error' ? tr('جست‌وجو انجام نشد. فایل را دستی انتخاب کن.','Scan failed. Choose an EXE manually.')
+      : candidates.length ? tr('نام فایل به‌تنهایی معتبر بودن آن را ثابت نمی‌کند. فقط مسیر مورد اعتماد خودت را ذخیره کن.','A matching name does not verify the file. Save only a path you trust.')
+      : tr('در مسیرهای رایج نسخهٔ جدیدی پیدا نشد. می‌تونی فایل را دستی انتخاب کنی.','No new builds in common folders. You can choose an EXE manually.')}</p>
+    {candidates.map(path=><div className="viMatch" key={path}>
+      <bdi dir="ltr">{path}</bdi>
+      <button className="btn small" disabled={!!busy} onClick={()=>libraryAction('save-vi',path,()=>{
+        show('')
+        tell(tr('مسیر و اثر انگشت فایل ذخیره شد.','Saved local path and fingerprint.'))
+      })}>{tr('ذخیرهٔ مسیر','Save path')}</button>
+    </div>)}
+  </section>
   const chooseGame = () =>
     task('add', async () => {
       const v = await request('add')
@@ -757,7 +789,7 @@ function App() {
                   {game ? (
                     <bdi title={game.path}>{game.name}</bdi>
                   ) : (
-                    tr(
+                    candidates.length ? tr('مسیرهای احتمالی GTA VI پیدا شد. برای بررسی، افزودن نسخه را بزن.', 'Possible GTA VI builds found. Select Add local build to review.') : tr(
                       'فایل اجرایی نسخهٔ نصب‌شدهٔ GTA VI رو انتخاب کن.',
                       'Select your local GTA VI executable.',
                     )
@@ -1100,7 +1132,7 @@ function App() {
           </>
         )}
         {page === 4 && <GameShelf games={games} busy={busy} tr={tr} action={libraryAction}
-          add={chooseGame} icon={n=><I n={n} />} />}
+          detection={detection} add={chooseGame} icon={n=><I n={n} />} />}
         <footer>
           <span dir="ltr" lang="en">
             {appName}
@@ -1155,6 +1187,7 @@ function App() {
                   'The launcher saves the path and SHA-256 locally, then checks the file against it before each launch.',
                 )}
               </p>
+              {detection}
               <div className="group">
                 <button disabled={!!busy} className="btn primary" onClick={chooseGame}>
                   <I n="FolderOpen" />

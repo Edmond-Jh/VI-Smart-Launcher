@@ -14,6 +14,7 @@ export type Game = {
   elapsed: number
 }
 type Props = {
+  detection: React.ReactNode
   games: Game[]
   tr: (fa: string, en: string) => string
   busy: string
@@ -21,7 +22,7 @@ type Props = {
   action: (key: string, value: string, done?: (data: any) => void) => void
   icon: (name: 'Gamepad2'|'Play'|'FolderPlus'|'Search'|'FolderOpen'|'Settings2'|'Star'|'Clock3') => React.ReactNode
 }
-export function GameShelf({games, tr, busy, add, action, icon}: Props) {
+export function GameShelf({games, tr, busy, add, action, icon, detection}: Props) {
   const [favorites, filter] = useState(false)
   const [query, search] = useState('')
   const [editing, edit] = useState<Game | null>(null)
@@ -84,7 +85,7 @@ export function GameShelf({games, tr, busy, add, action, icon}: Props) {
           <button className="btn primary" disabled={!!busy} onClick={add}>{icon('FolderPlus')}{tr('افزودن نسخه','Add build')}</button>
         </div>
       </div>
-      <p className="foot">{tr('برای هر نسخه، فایل اجرایی GTA VI را خودت انتخاب کن. لانچر پوشه‌های بازی‌ها را جست‌وجو نمی‌کند.', 'Select the GTA VI executable for each build. The launcher does not scan game folders.')}</p>
+      {detection}
       {games.length>0 && <div className="filters">
         <label>{icon('Search')}<input type="search" value={query} onChange={e=>search(e.target.value)} placeholder={tr('جست‌وجوی نام یا مسیر نسخه','Search by build name or path')}/></label>
         <button className={'btn '+(favorites?'primary':'')} aria-pressed={favorites} onClick={()=>filter(!favorites)}>{icon('Star')}{tr('علاقه‌مندی‌ها','Favorites')}</button>

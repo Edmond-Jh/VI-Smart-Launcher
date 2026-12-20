@@ -151,6 +151,7 @@ internal static partial class Launcher {
             case "state":return new{machine=Device.Scan(),prefs=db.Get("prefs"),cache=db.Get("cache"),games=Library(),project=new{id="vodka",label=ProjectLabel,hash=ProjectHash},file=""};
             case "library":return Library();
             case "scan":return Device.Scan();
+            case "detect-vi":return testing ? new string[0] : DetectVI();
             case "check-update":
                 var package=Updater.Latest(Current);
                 if(package==null)return null;
@@ -169,6 +170,11 @@ internal static partial class Launcher {
         try{
             switch(key){
                 case "add":case "verify":return Choose(key=="add");
+                case "save-vi":
+                    lock(scanLock){
+                        if(!detected.Contains(body))throw new InvalidOperationException("local");
+                    }
+                    return RecordFile(body,true);
                 case "profile":case "favorite":case "remove":case "select-game":case "clear-cover":
                     return Edit(key,body);
                 case "folder":return Folder(body);
@@ -228,6 +234,61 @@ internal static partial class Launcher {
         for(string p=path;p!=null;p=Path.GetDirectoryName(p))
             if((File.GetAttributes(p)&FileAttributes.ReparsePoint)!=0)return false;
         return true;
+    }
+    static readonly object scanLock=new object();
+    static HashSet<string> detected=new HashSet<string>();
+    static string[] DetectVI(){
+        if(!Monitor.TryEnter(scanLock))throw new InvalidOperationException("busy");
+        try{
+            var results=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach(var drive in DriveInfo.GetDrives()){
+                try{
+                    if(drive.DriveType==DriveType.Fixed && drive.IsReady)
+                        ScanVI(drive.RootDirectory.FullName,results);
+                }catch(IOException){}catch(UnauthorizedAccessException){}
+            }
+            detected=results;
+            return results.OrderBy(p=>p).ToArray();
+        }finally{Monitor.Exit(scanLock);}
+    }
+    static string PlainFolder(string root,string relative){
+        foreach(string part in relative.Split('\\')){
+            root=Path.Combine(root,part);
+            if(!Directory.Exists(root)||(File.GetAttributes(root)&FileAttributes.ReparsePoint)!=0)return null;
+        }
+        return root;
+    }
+    static void ScanVI(string root,HashSet<string> results){
+        string[] folders={"","Games","Rockstar Games",@"Games\Rockstar Games",@"Program Files\Rockstar Games",
+            @"Program Files (x86)\Rockstar Games","Epic Games",@"Program Files\Epic Games",
+            @"SteamLibrary\steamapps\common",@"Program Files (x86)\Steam\steamapps\common"};
+        foreach(string folder in folders){
+            try{
+                string parent=PlainFolder(root,folder);
+                if(parent==null)continue;
+                foreach(string dir in Directory.EnumerateDirectories(parent).Take(1024)){
+                    if(results.Count>=64)return;
+                    if(!System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(dir),
+                        @"^(?:gta|grand[\s._-]*theft[\s._-]*auto)[\s._-]*(?:6|vi)(?:$|[\s._\-(])",
+                        System.Text.RegularExpressions.RegexOptions.IgnoreCase|System.Text.RegularExpressions.RegexOptions.CultureInvariant))continue;
+                    foreach(string relative in new[]{"","bin","x64",@"bin\x64"}){
+                        try{
+                            if(PlainFolder(dir,"")==null)break;
+                            string path=PlainFolder(dir,relative);
+                            if(path==null)continue;
+                            foreach(string name in new[]{"GTA6.exe","GTAVI.exe","GTA VI.exe","GTA 6.exe","Grand Theft Auto VI.exe","Grand Theft Auto 6.exe"}){
+                                var file=Path.Combine(path,name);
+                                if(!Local(file))continue;
+                                using(var stream=File.OpenRead(file)){
+                                    if(stream.ReadByte()==77 && stream.ReadByte()==90)results.Add(file);
+                                }
+                                if(results.Count>=64)return;
+                            }
+                        }catch(IOException){}catch(UnauthorizedAccessException){}
+                    }
+                }
+            }catch(IOException){}catch(UnauthorizedAccessException){}
+        }
     }
     static object Choose(bool game){
         string path=null;
