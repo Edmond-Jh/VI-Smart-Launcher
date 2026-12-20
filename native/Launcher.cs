@@ -18,7 +18,7 @@ using System.Security.Cryptography;
 [assembly:AssemblyDescription("Designed and created by Edmond")]
 
 namespace VI {
-internal static class Launcher {
+internal static partial class Launcher {
     const int MaxBody=3145728;
     static readonly Encoding Utf8=new UTF8Encoding(false,true);
     static readonly string Prefix="/"+Guid.NewGuid().ToString("N")+"/";
@@ -51,15 +51,13 @@ internal static class Launcher {
             }
             db=new Store(root);
             using(db) {
-                var server=new TcpListener(IPAddress.Loopback,0);
-                server.ExclusiveAddressUse=true;
-                server.Start(12);
+                var server=StartLocalServer();
                 host="127.0.0.1:"+((IPEndPoint)server.LocalEndpoint).Port;
                 string url="http://"+host+Prefix;
                 Touch();
                 if(testing)File.WriteAllText(Path.Combine(root,"endpoint.txt"),url);
                 else OpenWindow(url);
-                while((Stopwatch.GetTimestamp()-Interlocked.Read(ref lastSeen))/Stopwatch.Frequency<(testing?900:180)||busy!=0){
+                while((Stopwatch.GetTimestamp()-Interlocked.Read(ref lastSeen))/Stopwatch.Frequency<(testing?900:180)||busy!=0||Playing()){
                     if(updating)break;
                     if(!server.Pending()){Thread.Sleep(65);continue;}
                     var client=server.AcceptTcpClient();
@@ -73,6 +71,17 @@ internal static class Launcher {
             else MessageBox.Show(e.Message,"VI Smart Launcher",MessageBoxButtons.OK,MessageBoxIcon.Error);
             return 1;
         }
+    }
+    static TcpListener StartLocalServer(){
+        // Some Windows dynamic ranges include browser-blocked ports such as 2049.
+        var random=new Random();
+        for(int i=0;i<32;i++){
+            var listener=new TcpListener(IPAddress.Loopback,random.Next(49152,65536));
+            listener.ExclusiveAddressUse=true;
+            try{listener.Start(12);return listener;}
+            catch(SocketException){listener.Stop();}
+        }
+        throw new IOException("No local port available.");
     }
     static void OpenWindow(string url){
         foreach(string relative in new[]{@"Google\Chrome\Application\chrome.exe",@"Microsoft\Edge\Application\msedge.exe"}){
@@ -112,6 +121,9 @@ internal static class Launcher {
                 if(headers["Host"]!=host||req.Length!=3||!req[1].StartsWith(Prefix,StringComparison.Ordinal)||headers["Transfer-Encoding"]!=null){Reject(s);return;}
                 string key=req[1].Substring(Prefix.Length);
                 if(req[0]=="GET"){
+                    if(System.Text.RegularExpressions.Regex.IsMatch(key,@"\Acover/[a-f0-9]{32}\?v=[a-f0-9]{32}\z")){
+                        Reply(s,"image/jpeg",Convert.FromBase64String(db.Get(key.Split('?')[0])));return;
+                    }
                     if(key=="")key="index.html";
                     if(!assets.ContainsKey(key)){Reject(s);return;}
                     string type=key=="bay.webp"?"image/webp":key=="app.ico"?"image/x-icon":key=="main.js"?"application/javascript":key=="style.css"?"text/css":key=="index.html"?"text/html":"text/plain";
@@ -136,7 +148,8 @@ internal static class Launcher {
     static object Dispatch(string key,string body){
         switch(key){
             case "ping":return true;
-            case "state":return new{machine=Device.Scan(),prefs=db.Get("prefs"),cache=db.Get("cache"),game=Game(),file=""};
+            case "state":return new{machine=Device.Scan(),prefs=db.Get("prefs"),cache=db.Get("cache"),games=Library(),project=new{id="vodka",label=ProjectLabel,hash=ProjectHash},file=""};
+            case "library":return Library();
             case "scan":return Device.Scan();
             case "check-update":
                 var package=Updater.Latest(Current);
@@ -156,9 +169,17 @@ internal static class Launcher {
         try{
             switch(key){
                 case "add":case "verify":return Choose(key=="add");
-                case "remove":db.Set("pinned","");return true;
-                case "launch":return Run();
-                case "install-update":Updater.Install(Current,body,Root);return true;
+                case "profile":case "favorite":case "remove":case "select-game":case "clear-cover":
+                    return Edit(key,body);
+                case "folder":return Folder(body);
+                case "cover":return Cover(body);
+                case "launch":return Run(body);
+                case "install-project":
+                    if(body!="vodka")throw new InvalidOperationException("no-package");
+                    return InstallProject(Root,Updater.DownloadAsset);
+                case "install-update":
+                    if(Playing())throw new InvalidOperationException("playing");
+                    Updater.Install(Current,body,Root);return true;
                 case "defender":return Defender();
             }
             throw new InvalidOperationException("invalid");
@@ -200,9 +221,6 @@ internal static class Launcher {
         }
     }
     sealed class Pinned{public string path{get;set;}public string hash{get;set;}}
-    static Pinned Game(){
-        var raw=db.Get("pinned");return raw==""?null:Json().Deserialize<Pinned>(raw);
-    }
     static bool Local(string path){
         if(!Path.IsPathRooted(path)||path.StartsWith(@"\\")||path.IndexOf(':',2)>=0||!File.Exists(path))return false;
         var drive=new DriveInfo(Path.GetPathRoot(path));
@@ -217,7 +235,7 @@ internal static class Launcher {
         var thread=new Thread(new ThreadStart(delegate{
             try{
                 using(var owner=new Form{TopMost=true,ShowInTaskbar=false,Opacity=0,Width=1,Height=1,StartPosition=FormStartPosition.CenterScreen})
-                using(var picker=new OpenFileDialog{Title=game?"Choose a trusted game you own":"Choose a file for local verification",Filter=game?"Windows application (*.exe)|*.exe":"All files (*.*)|*.*",CheckFileExists=true,RestoreDirectory=true,DereferenceLinks=false}){
+                using(var picker=new OpenFileDialog{Title=game?"Select your trusted GTA VI executable":"Choose a file for local verification",Filter=game?"Windows application (*.exe)|*.exe":"All files (*.*)|*.*",CheckFileExists=true,RestoreDirectory=true,DereferenceLinks=false}){
                     owner.Show();
                     if(picker.ShowDialog(owner)==DialogResult.OK)path=picker.FileName;
                 }
@@ -233,18 +251,10 @@ internal static class Launcher {
         using(var fs=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read)){
             if(game){if(fs.ReadByte()!=77||fs.ReadByte()!=90)throw new InvalidOperationException("local");fs.Position=0;}
             var file=new Pinned{path=path,hash=Device.Digest(fs)};
-            if(game)db.Set("pinned",Json().Serialize(file));else pickedFile=file;
+            if(game)return AddGame(file);
+            pickedFile=file;
             return file;
         }
-    }
-    static bool Run(){
-        var g=Game();
-        if(g==null||!Local(g.path)||!g.path.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("missing");
-        using(var fs=File.Open(g.path,FileMode.Open,FileAccess.Read,FileShare.Read)){
-            if(g.hash!=Device.Digest(fs))throw new InvalidOperationException("changed");
-            Process.Start(new ProcessStartInfo(g.path){UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(g.path)});
-        }
-        return true;
     }
     static int Defender(){
         string path=pickedFile==null?null:pickedFile.path;

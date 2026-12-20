@@ -26,6 +26,7 @@ const {
   initialPrevious,
   assess,
   candidate,
+  shortlist,
   checksumResult,
 } = require(model)
 assert.equal(initial.rows.length, 108)
@@ -86,6 +87,17 @@ const item = parseFeed(report).rows[0]
 assert.equal(item.fps, 28)
 assert.equal(item.vendor, 'NVIDIA')
 assert.equal(candidate([item], gpu, 32).name, 'Example')
+const options = [25,31,26,27].map((fps,i)=>({...item,id:'b'+i,fps}))
+assert.deepEqual(shortlist(options,gpu,32).map(r=>r.fps),[31,27,26])
+assert.deepEqual(shortlist([...options,{...item,fps:99,vram:12}],gpu,32).map(r=>r.fps),[31,27,26])
+assert.equal(shortlist([{...item,crash:1},{...item,minRam:true},{...item,carried:true}],gpu,32).length,0)
+assert.equal(shortlist(options,{...gpu,vram:null},32).length,0)
+assert.equal(shortlist(initial.rows,gpu,32).every(r=>r.vGap>0),true)
+const vendorReport = parseFeed({...report,builds:{test:{...report.builds.test,modes:{off:{
+  ...report.builds.test.modes.off, byVendor:{NVIDIA:{reports:21,fps:19},AMD:{reports:19,fps:38}}
+}}}}})
+assert.equal(shortlist(restoreFeed(vendorReport).rows,gpu,32)[0].fps,19)
+assert.equal(shortlist(vendorReport.rows,{...gpu,name:'Radeon'},32)[0].fps,38)
 assert.equal(candidate([{ ...item, reports: 2 }], gpu, 32), undefined)
 assert.equal(assess({ ...item, status: 'retired' }, gpu, 32), 'archived')
 assert.equal(assess(item, gpu, 16), 'ram')
@@ -134,12 +146,13 @@ run(
   '/target:exe',
   '/platform:x64',
   '/codepage:65001',
-  '/r:System.Web.Extensions.dll',
+  '/r:System.Web.Extensions.dll', '/r:System.IO.Compression.dll',
   '/main:Probe',
   '/out:' + p.join(root, 'probe.exe'),
-  ...['native/Launcher.cs', 'native/Updater.cs', 'native/Device.cs', 'tests/Probe.cs'].map((f) => p.resolve(f)),
+  ...['native/Launcher.cs', 'native/Library.cs', 'native/Project.cs', 'native/Updater.cs', 'native/Device.cs', 'tests/Probe.cs'].map((f) => p.resolve(f)),
 )
-run(p.join(root, 'probe.exe'), root, ...process.argv.slice(2).filter(x => x === '--live-update'))
+run(p.join(root, 'probe.exe'), root, ...process.argv.slice(2).filter(x => x === '--live-update'||x === '--live-project'),
+  ...(process.argv.includes('--project-archive') ? ['--project-archive',p.resolve('dist/verified-asset.zip')] : []))
 async function test() {
   const sourceRows = initial.rows.filter((r) => r.status !== 'nominated')
   const basePayload = JSON.stringify({

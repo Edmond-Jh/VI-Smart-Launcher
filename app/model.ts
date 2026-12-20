@@ -14,6 +14,7 @@ export type Build = {
   id: string
   name: string
   vendor: string
+  samples?: Record<string, { reports: number; fps: number | null }>
   fps: number | null
   vram: number | null
   ram: number | null
@@ -124,6 +125,14 @@ function base(id: unknown, b: any): Build | null {
     rt: 'unknown',
   }
 }
+function samples(data: any) {
+  const result: NonNullable<Build['samples']> = {}
+  for (const name of ['NVIDIA', 'Intel', 'AMD']) {
+    const count = valid(data?.[name]?.reports, 10000000)
+    if (count && Number.isInteger(count)) result[name] = { reports: count, fps: valid(data[name].fps) }
+  }
+  return Object.keys(result).length ? result : undefined
+}
 export function parseFeed(data: any): Feed {
   const updated = time(data?.updated)
   if (!updated || !data?.builds || typeof data.builds !== 'object' || Array.isArray(data.builds))
@@ -144,6 +153,7 @@ export function parseFeed(data: any): Feed {
     rows.push({
       ...row,
       vendor: vendors.join(', ') || 'Mixed',
+      samples: samples(stat.byVendor),
       reports,
       fps: valid(stat.gta?.fps),
       vram: valid(stat.gta?.vramGb, 512),
@@ -222,6 +232,7 @@ export function restoreFeed(saved: any): Feed {
       ...version,
       checked: valid(r.checked, Date.now() + 300000) || undefined,
       vendor: r.vendor,
+      samples: samples(r.samples),
       reports: r.reports,
       rt: r.rt === 'on' ? 'on' : r.rt === 'off' ? 'off' : 'unknown',
       minRam: r.minRam === true,
@@ -321,10 +332,30 @@ export function rank(rows: Build[], g?: GPU, ram?: number) {
     )
   })
 }
+export function shortlist(rows: Build[], g?: GPU, ram?: number) {
+  const vendor = vendorOf(g?.name)
+  const vram = g?.vram
+  if (!vendor || !vram || !ram) return []
+  const eligible = rows.flatMap(b => {
+    if (b.id === 'vodka-rdna' && vendor !== 'AMD') return []
+    const sample = b.samples?.[vendor]
+    if (!b.vendor.split(/,\s*/).includes(vendor) || b.status !== 'testing' || b.carried ||
+        !b.fps || !b.ram || !b.vram || b.minRam || b.minVram || b.crash == null ||
+        b.crash >= 1 || b.reports < 20 || (b.samples && !sample)) return []
+    const vGap = Math.max(0, b.vram - vram)
+    const rGap = Math.max(0, b.ram - ram)
+    const gap = vGap / vram + rGap / ram
+    const fps = sample?.fps ?? b.fps
+    const reports = sample?.fps ? sample.reports : b.reports
+    return [{ b, fps, reports, vendor: sample?.fps ? vendor : '', vGap, rGap, gap, crash:b.crash }]
+  })
+  const sorted = eligible.sort((a,b) => a.gap-b.gap || b.fps-a.fps || a.crash-b.crash ||
+    b.reports-a.reports || a.b.id.localeCompare(b.b.id))
+  const matches = sorted.filter(r => !r.gap)
+  return (matches.length ? matches : sorted).slice(0,3)
+}
 export function candidate(rows: Build[], g?: GPU, ram?: number) {
-  return rank(rows, g, ram).find(
-    (b) => assess(b, g, ram) === 'within' && b.reports >= 20 && b.fps && b.crash !== null && b.crash < 1,
-  )
+  return shortlist(rows,g,ram).find(row => !row.gap)?.b
 }
 export const prettyName = (b: Build) => (b.id === 'cnf' ? 'LarpCity · CNF' : b.name)
 export function checksumResult(actual: string, expected: string) {

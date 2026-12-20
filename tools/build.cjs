@@ -113,9 +113,9 @@ async function build() {
   fs.copyFileSync('app/index.html', 'dist/index.html')
   compile(
     'VI-Smart-Launcher.exe',
-    ['native/Device.cs', 'native/Launcher.cs', 'native/Updater.cs'],
+    ['native/Device.cs', 'native/Launcher.cs', 'native/Library.cs', 'native/Project.cs', 'native/Updater.cs'],
     ['index.html', 'main.js', 'style.css', 'app.ico', 'bay.webp', 'notices.txt'],
-    ['/r:System.Web.Extensions.dll'],
+    ['/r:System.Web.Extensions.dll', '/r:System.IO.Compression.dll'],
   )
   compile('Setup.exe', ['native/Setup.cs'], ['VI-Smart-Launcher.exe'])
   console.log('Windows app and setup built')

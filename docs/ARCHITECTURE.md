@@ -11,6 +11,7 @@ The Windows host opens a loopback listener on a random port and serves the bundl
 | [Launcher.cs](../native/Launcher.cs) | Start the window, serve embedded files, dispatch local operations and retrieve public metadata. |
 | [Device.cs](../native/Device.cs) | Read hardware information, calculate file digests and store preferences and reports in Windows SQLite. |
 | [model.ts](../app/model.ts) | Parse reports, merge rows by ID, compare snapshots and rank projects. |
+| [Project.cs](../native/Project.cs) | Install the pinned Windows portable package under local application data after verifying the archive and both executables. |
 | [tracker.ts](../app/tracker.ts) | Coordinate scheduled checks, release lookups, imports and cache updates. |
 | [TrackerPanel.tsx](../app/TrackerPanel.tsx) | Render timestamps, status filters and changes in either language. |
 | [Setup.cs](../native/Setup.cs) | Stage and verify the executable, then back up a previous version when replacing it. |
@@ -29,7 +30,9 @@ Automatic refresh runs on startup and every 15 minutes while visible. Importing 
 
 One saved report lists 10.9 GB of VRAM for ReVive. With an 8 GB card, the gap is 2.9 GB. The UI displays `VRAM +2.9 GB`. This value describes the observed difference. The report cannot establish a game's minimum hardware requirements.
 
-A comparison candidate needs testing status, matching GPU vendor evidence, measured RAM and VRAM within capacity, at least 20 reports, a positive FPS value and a known crash rate below one per hour. Lower-bound memory figures and missing measurements prevent a positive recommendation. The ranking does not model exact CPU, GPU power limits, driver or thermal conditions.
+An Overview pick needs a repository link, testing status, matching GPU vendor evidence, measured RAM and VRAM within capacity, at least 20 total reports, a positive FPS value and a known crash rate below one per hour. Lower-bound memory figures and missing measurements prevent a positive recommendation. Vendor-specific FPS takes precedence over overall FPS. The sample count next to FPS refers to the displayed group. When no project fits, comparisons use the sum of RAM and VRAM shortfalls divided by their respective capacities. The ranking does not model exact CPU, GPU power limits, driver or thermal conditions.
+
+The direct installer accepts only the project ID embedded in the Windows host. Downloads use the fixed GitHub release URL, a restricted redirect host, size checks and a pinned SHA-256 digest. The package is extracted into a fresh staging directory and moved into place only after both executable hashes match. Unlinking a profile preserves the downloaded directory. The launcher never automatically starts the project after installation.
 
 ## Local file handling
 

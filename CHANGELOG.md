@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0 — 2026-12-20
+
+- Show up to three hardware matches with vendor-specific frame rates and source links. Separate over-capacity comparisons from recommendations.
+- Added one-click installation of the VODKA v0.8.1 Windows compatibility layer with archive and executable verification.
+
+- Added local GTA VI build profiles with name and path search, favorites, cover images, private notes and per-build launch confirmation.
+- Imported the previous local selection and retained SHA-256 checks before launch.
+- Added manual selection, folder access, last launch dates and playtime for completed sessions.
+
 ## 0.4.0 — 2026-12-18
 
 - Added optional startup checks, release notes and user-initiated installer downloads for stable launcher releases.

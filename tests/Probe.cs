@@ -57,6 +57,8 @@ internal static class Probe {
     public static int Main(string[] args){
         try{
             string root=Path.GetFullPath(args[0]);
+            Denied("invalid","Dispatch","discover","");
+            Denied("invalid","Dispatch","import-game","");
             TestUpdate(root,args.Length>1 && args[1]=="--live-update");
             string sample=Path.Combine(root,"Test Game.exe");
             string marker=Path.Combine(root,"launched.txt");
@@ -66,17 +68,66 @@ internal static class Probe {
                 string invalid=Path.Combine(root,"bad.exe");
                 File.WriteAllText(invalid,"not executable");
                 Denied("local","RecordFile",invalid,true);
+                var json=new System.Web.Script.Serialization.JavaScriptSerializer();
+                string hash;
+                using(var fs=File.OpenRead(sample))hash=Device.Digest(fs);
+                store.Set("pinned",json.Serialize(new{path=sample,hash=hash}));
+                Func<dynamic[]> games=()=>json.Deserialize<dynamic[]>(store.Get("library"));
+                Call("Dispatch","library","");
+                Check(games().Length==1&&store.Get("pinned")=="");
+                string id=games()[0]["id"];
+                string other=Path.Combine(root,"Second.exe");
+                File.Copy(sample,other);
+                Call("RecordFile",other,true);
                 Call("RecordFile",sample,true);
-                Check((bool)Call("Run"));
+                Check(games().Length==2&&games()[0]["id"]==id);
+                Call("Dispatch","favorite",id);
+                Call("Dispatch","profile",json.Serialize(new{id=id,name="First",notes="High",path=other}));
+                Check(games()[0]["favorite"]&&games()[0]["path"]==sample&&games()[0]["name"]=="First");
+                string second=games()[1]["id"];
+                Call("Dispatch","select-game",second);
+                Check(games()[0]["id"]==second);
+                Denied("missing","Run","bogus");
+                Call("Run",id);
+                Denied("playing","Run",id);
                 for(int i=0;i<60&&!File.Exists(marker);i++)Thread.Sleep(100);
                 Check(File.Exists(marker));
-                Thread.Sleep(500);
+                for(int i=0;i<60&&(bool)Call("Playing");i++)Thread.Sleep(100);
+                Check(games()[0]["id"]==second&&games()[1]["elapsed"]>=300&&games()[1]["last"]>0&&games()[0]["elapsed"]==0);
                 File.AppendAllText(sample,"changed");
-                Denied("changed","Run");
+                Denied("changed","Run",id);
                 File.Move(sample,sample+".test");
-                Denied("missing","Run");
-                Call("Dispatch","remove","");
-                Check(store.Get("pinned")=="");
+                Denied("missing","Run",id);
+                Call("Dispatch","remove",id);
+                Check(games().Length==1&&games()[0]["id"]==second);
+                Call("Dispatch","remove",second);
+                Check(games().Length==0&&File.Exists(other));
+                Denied("no-package","Dispatch","install-project","untrusted");
+                try {
+                    Launcher.InstallProject(root,(uri,size,path)=>File.WriteAllText(path,"rejected"));
+                    throw new Exception("Invalid download accepted");
+                }catch(InvalidOperationException ex){Check(ex.Message=="package-invalid");}
+                Check(games().Length==0);
+                using(var stream=new MemoryStream()){
+                    using(var zip=new System.IO.Compression.ZipArchive(stream,System.IO.Compression.ZipArchiveMode.Create,true))
+                        zip.CreateEntry("../escape.txt");
+                    stream.Position=0;
+                    try{Launcher.ExtractPackage(stream,Path.Combine(root,"Projects"));throw new Exception("Invalid path accepted");}
+                    catch(InvalidDataException){}
+                }
+                Check(!File.Exists(Path.Combine(root,"escape.txt")));
+                if(args.Length>1 && (args[1]=="--project-archive"||args[1]=="--live-project")){
+                    if(args[1]=="--live-project")Launcher.InstallProject(root,Updater.DownloadAsset);
+                    else Launcher.InstallProject(root,(uri,size,path)=>File.Copy(args[2],path));
+                    Check(games().Length==1&&games()[0]["hash"]==Launcher.ProjectHash);
+                    Launcher.InstallProject(root,(uri,size,path)=>{throw new Exception("Unnecessary download");});
+                    Check(games().Length==1);
+                    Console.WriteLine("Project PASS: archive verification, extraction, profile and repeat install without execution");
+                }
+                string image=Path.Combine(root,"cover.png");
+                using(var bmp=new System.Drawing.Bitmap(24,16))bmp.Save(image,System.Drawing.Imaging.ImageFormat.Png);
+                Check(Convert.FromBase64String((string)Call("Thumbnail",image))[0]==255);
+                Console.WriteLine("Library PASS: migration, duplicate, profile, selection, sessions, removal, and cover");
             }
             Console.WriteLine("Native PASS: SHA-256, invalid file, local launch, changed and missing file, unlink");
             return 0;

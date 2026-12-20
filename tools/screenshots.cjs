@@ -22,7 +22,8 @@ async function capture() {
     browser = await chromium.launch({channel:process.env.VI_BROWSER||'chrome',headless:true})
     const page = await browser.newPage({viewport:{width:1360,height:925},timezoneId:'UTC',locale:'en-US',reducedMotion:'reduce'})
     await page.route(url+'state',route=>route.fulfill({json:{ok:true,value:{
-      prefs:JSON.stringify({fa:false,auto:false}),cache:'',game:null,machine
+      prefs:JSON.stringify({fa:false,auto:false}),cache:'',games:[],machine,
+      project:{id:'vodka',label:'VODKA v0.8.1',hash:'a'.repeat(64)}
     }}}))
     // The report date and preview clock refer to the same snapshot.
     await page.clock.setFixedTime(new Date(require('../app/snapshot.json').updated))
@@ -37,6 +38,9 @@ async function capture() {
     await btn('Browse projects').waitFor()
     await page.locator('.coast').waitFor()
     await page.getByText('Ryzen 7 7700X',{exact:true}).waitFor()
+    assert.equal(await page.locator('.pickRank').count(),3)
+    assert.equal(await page.locator('.pick a.sourceJump').count(),3)
+    assert.equal(await btn('Install').count(),1)
     await save('overview',true)
     await btn('Browse projects').click()
     await page.locator('summary').click()

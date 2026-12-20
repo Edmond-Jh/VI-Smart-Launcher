@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Stage, rank, assess, candidate, prettyName, checksumResult, Build, Machine } from './model'
+import { Stage, rank, assess, vendorOf, shortlist, prettyName, checksumResult, Build, Machine } from './model'
 import { useTracker } from './tracker'
 import { TrackerPanel, stageLabel, SyncStatus } from './TrackerPanel'
 import icons from '../dist/icons.json'
+import { GameShelf, Game } from './GameShelf'
 
 declare const APP_VERSION: string
 const appName = 'VI Smart Launcher · v' + APP_VERSION
@@ -53,7 +54,7 @@ type Saved = { path: string; hash: string }
 type Prefs = { fa: boolean; auto: boolean; updates: boolean; gpu: string; drive: string; stars: string[] }
 const def: Prefs = { fa: true, auto: true, updates: true, gpu: '', drive: '', stars: [] }
 type Upgrade = { tag: string; hash: string; size: number }
-const names: IconName[] = ['LayoutGrid', 'GitCompareArrows', 'Cpu', 'ShieldCheck']
+const names: IconName[] = ['LayoutGrid', 'GitCompareArrows', 'Cpu', 'ShieldCheck', 'Gamepad2']
 const empty: Machine = { cpu: '—', threads: 0, ram: 0, os: '—', gpus: [], disks: [] }
 async function request(action: string, body = '') {
   const r = await fetch(action, {
@@ -101,10 +102,12 @@ function App() {
     [stageFilter, setStageFilter] = useState<Stage | 'all' | 'new'>('all')
   const tracker = useTracker(request, ready, prefs.auto)
   const { feed, src, refresh } = tracker
-  const [game, pin] = useState<Saved | null>(null),
+  const [games, setGames] = useState<Game[]>([]),
+    game = games[0],
     [file, setFile] = useState<Saved | null>(null),
     [expected, expect] = useState(''),
     [av, setAv] = useState<number | null>(null)
+  const [project,setProject] = useState<{id:string;label:string;hash:string} | null>(null)
   const [toast, notify] = useState(''),
     [busy, wait] = useState(''),
     [filter, setFilter] = useState('all'),
@@ -126,8 +129,13 @@ function App() {
     tr('پروژه‌ها', 'Projects'),
     tr('سیستم من', 'My system'),
     tr('بررسی فایل', 'File check'),
+    tr('نسخه‌ها', 'Builds'),
   ]
   const errors: Record<string, string> = {
+    'package-invalid': tr('فایل دانلودشده تأیید نشد. نصب متوقف شد.', 'Download verification failed. Nothing was installed.'),
+    'no-package': tr('بستهٔ نصب تأییدشده موجود نیست.', 'No approved package is available.'),
+    playing: tr('ابتدا بازی را ببند.', 'Close the running game first.'),
+    image: tr('تصویر محلی کوچک‌تر از ۱۲ مگابایت انتخاب کن.', 'Choose a local image under 12 MB.'),
     offline: tr(
       'دریافت اطلاعات ممکن نشد. داده‌های قبلی حفظ شد.',
       'Source unavailable. Your previous data is still here.',
@@ -250,7 +258,8 @@ function App() {
         }
         setP(user)
         setMachine(data.machine)
-        pin(data.game)
+        setGames(data.games || [])
+        setProject(data.project || null)
         tracker.load(data.cache)
         readySet(true)
       })
@@ -278,7 +287,9 @@ function App() {
     machine.disks.find((d) => d.id === prefs.drive) ||
     machine.disks.slice().sort((x, y) => y.free - x.free)[0]
   const ranked = rank(feed.rows, gpu, machine.ram)
-  const best = candidate(ranked, gpu, machine.ram)
+  // Every overview pick must offer an actionable source. Keep all other rows in Projects.
+  const picks = shortlist(feed.rows.filter(b => b.repo || b.id === 'vodka'), gpu, machine.ram)
+  const best = picks.find(row => !row.gap)?.b
   const fresh = new Set(tracker.changes.filter((c) => c.kind === 'new').map((c) => c.id))
   const starred = (x: Build) => prefs.stars.includes('id:' + x.id) || prefs.stars.includes(x.name)
   const all = ranked.filter(
@@ -343,11 +354,48 @@ function App() {
     'Community results only. Memory use is not a minimum requirement. FPS is not a prediction for your PC.',
   )
   const meta = tr('پروژه‌های غیررسمی GTA VI', 'GTA VI community projects')
+  const tracking = games.some(g => g.pid > 0)
+  const projectBuild = feed.rows.find(b => b.id === 'vodka')
+  const installedProject = games.find(g => g.hash === project?.hash)
+  const projectVram = projectBuild?.vram
+  const projectRam = projectBuild?.ram
+  const projectActive = src !== 'local' && projectBuild?.status === 'testing' && !projectBuild.carried
+  function sourceLink(b:Build, compact=false) {
+    const url = b.id==='vodka' ? 'https://github.com/skuza-oss/vodka/releases/tag/v0.8.1'
+      : b.repo ? 'https://github.com/'+b.repo : undefined
+    const label = tr('منبع پروژه','Project source')
+    return url ? <a href={url} target="_blank" rel="noopener noreferrer" className="sourceJump"
+      title={url} aria-label={label+' '+prettyName(b)}>
+      {!compact && tr('گیت‌هاب','GitHub')} <I n="ArrowUpRight" s={16}/>
+    </a> : compact ? null : <small>{tr('منبع ثبت نشده','No source listed')}</small>
+  }
+  useEffect(() => {
+    if (!ready || busy || installing || updateState === 'opened' || (!tracking && page !== 4)) return
+    let active = true
+    const timer = window.setInterval(async () => {
+      if (document.hidden) return
+      try {
+        const rows = await request('library')
+        if (active) setGames(rows)
+      } catch {}
+    }, 5000)
+    return () => {active = false; clearInterval(timer)}
+  }, [ready, tracking, busy, page, installing, updateState])
+  const libraryAction = (key:string, body:string, done?:(data:any)=>void) =>
+    task(key, async () => {
+      const target = games.find(g => g.id === body)
+      if (key === 'launch' && target?.confirmLaunch &&
+          !window.confirm(tr('اجرای بازی؟','Launch this build?') + '\n' + target.name + '\n' + target.path)) return
+      const data = await request(key,body)
+      if (data == null) return
+      if (key !== 'folder') setGames(data)
+      done?.(data)
+    })
   const chooseGame = () =>
     task('add', async () => {
       const v = await request('add')
       if (v) {
-        pin(v)
+        setGames(v)
         show('')
         tell(tr('فایل و اثر انگشت آن ذخیره شد.', 'Saved local path and fingerprint.'))
       }
@@ -502,6 +550,7 @@ function App() {
                       )}
                     </span>
                   </button>
+                  {sourceLink(x,true)}
                 </div>
               </td>
               <td>{x.vendor === 'Mixed' ? tr('متنوع یا نامشخص', 'Mixed / unknown') : x.vendor}</td>
@@ -574,7 +623,7 @@ function App() {
       </span>
     </>
   )
-  const gameLabel = game ? tr('اجرا', 'Launch') : tr('افزودن بازی', 'Add local game')
+  const gameLabel = game ? tr('اجرا', 'Launch') : tr('افزودن نسخه', 'Add local build')
   const check = checksumResult(file?.hash || '', expected)
   const checks = {
     blank: '',
@@ -706,22 +755,21 @@ function App() {
                 </h1>
                 <p>
                   {game ? (
-                    <bdi title={game.path}>{shortPath(game)}</bdi>
+                    <bdi title={game.path}>{game.name}</bdi>
                   ) : (
                     tr(
-                      'فایل اجرایی بازی روی کامپیوترت رو انتخاب کن.',
-                      'Choose a game executable already on this PC.',
+                      'فایل اجرایی نسخهٔ نصب‌شدهٔ GTA VI رو انتخاب کن.',
+                      'Select your local GTA VI executable.',
                     )
                   )}
                 </p>
                 <div className="actions flex items-center gap-3">
                   <button
                     className="btn primary"
-                    disabled={!!busy}
+                    disabled={!!busy || !!game?.pid}
                     onClick={() =>
                       game
-                        ? task('launch', async () => {
-                            await request('launch')
+                        ? libraryAction('launch', game.id, () => {
                             tell(tr('درخواست اجرا ارسال شد.', 'Launch requested.'))
                           })
                         : show('game')
@@ -743,15 +791,69 @@ function App() {
             <section>
               <div className="line">
                 <div className="group">
-                  <h2>{tr('مقایسهٔ پروژه‌ها', 'Project comparison')}</h2>
+                  <h2>{best ? tr('پیشنهادها برای سیستم تو', 'Top picks for your PC')
+                    : picks.length ? tr('نزدیک‌ترین گزینه‌ها برای مقایسه', 'Closest comparisons')
+                    : tr('پیشنهاد پروژه', 'Project recommendations')}</h2>
                   {info}
                 </div>
                 <button className="more" onClick={() => move(1)}>
                   {tr('همهٔ پروژه‌ها', 'View all')} ({ranked.length})<I n={arrow} s={16} />
                 </button>
               </div>
-              {table(ranked.filter((r) => r.status === 'testing' && !r.carried).slice(0, 3))}
+              {!picks.length && <div className="advice">{advise}</div>}
+              {!!picks.length && <>
+                <p className="foot">
+                  <bdi>{gpu.name} · {gpu.vram} GB VRAM · {machine.ram} GB RAM</bdi> · <bdi>{feed.date}</bdi>
+                  <br />
+                  {best ? tr('به‌ترتیب FPS گزارش‌شده، سپس کرش کمتر و تعداد گزارش بیشتر.','Ranked by reported FPS, then fewer crashes and more reports.')
+                    : tr('هیچ گزینه‌ای با حافظهٔ فعلی تطابق ندارد. این موارد فقط برای مقایسه‌اند.','No match within your memory capacity. These projects are shown for comparison only.')}
+                </p>
+                <div className="pickGrid">
+                  {picks.map(({b,fps,vendor,reports,crash,vGap,rGap,gap},i)=>{
+                    return <article className="panel pick" key={b.id}>
+                      <div className="line"><strong><bdi>{prettyName(b)}</bdi></strong>
+                        {!gap && <bdi className="pickRank">#{i+1}</bdi>}
+                      </div>
+                      <div className="pickFps"><bdi>{fps.toFixed(1)} FPS</bdi>
+                        <small>{vendor || tr('کل گزارش‌ها','Overall')} · {reports} {tr('گزارش','reports')}</small>
+                      </div>
+                      <p dir="ltr">VRAM {b.vram} GB · RAM {b.ram} GB</p>
+                      <p>{tr('کرش در ساعت','Crashes per hour')} · {crash}</p>
+                      {gap ? <strong className="shortage">{tr('بیشتر از ظرفیت','Over capacity')} <bdi>{[
+                        vGap>0 && 'VRAM +'+vGap.toFixed(1)+' GB', rGap>0 && 'RAM +'+rGap.toFixed(1)+' GB'
+                      ].filter(Boolean).join(' · ')}</bdi></strong>
+                      : <strong className="withinPick">{tr('در محدودهٔ حافظه','Within memory limits')}</strong>}
+                      <div className="group">
+                        <button className="btn small" onClick={()=>openPair(b)}>{compare}</button>
+                        {sourceLink(b)}
+                      </div>
+                    </article>
+                  })}
+                </div>
+              </>}
               <p className="foot">{warning}</p>
+              {project && <section className="panel directProject">
+                <div>
+                  <small>{tr('نصب مستقیم برای ویندوز','Direct install for Windows x64')}</small>
+                  <h3 dir="ltr">{project.label} · 23.7 MB</h3>
+                  <p>{tr('فقط لانچر و ابزار سازگاری نصب می‌شوند. در اولین اجرا پوشهٔ بازی خودت را انتخاب کن.',
+                    'Installs the compatibility layer and launcher only. Select your own game folder on first use.')}</p>
+                  {vendorOf(gpu?.name)!=='NVIDIA' && <p className="shortage">{tr('پشتیبانی AMD آزمایشی است. سازگاری Intel تأیید نشده.','AMD support is experimental. Intel compatibility is unconfirmed.')}</p>}
+                  {gpu?.vram && projectVram && projectVram>gpu.vram ?
+                    <p className="shortage">{tr('مصرف گزارش‌شده بالاتر از حافظهٔ کارت توست','Reported usage exceeds your GPU capacity')} · <bdi>VRAM +{(projectVram-gpu.vram).toFixed(1)} GB</bdi></p> : null}
+                  {projectRam && projectRam>machine.ram ? <p className="shortage">RAM +{(projectRam-machine.ram).toFixed(1)} GB</p> : null}
+                  {!projectActive && !installedProject && <p>{tr('این پروژه در گزارش فعال نیست.','This project is not active in this report.')}</p>}
+                </div>
+                <div className="group">
+                  <a className="sourceJump" target="_blank" rel="noopener noreferrer" href="https://github.com/skuza-oss/vodka/releases/tag/v0.8.1">GitHub <I n="ArrowUpRight" s={16}/></a>
+                  {installedProject ?
+                    <button className="btn primary" disabled={!!busy||!!installedProject.pid}
+                      onClick={()=>libraryAction('launch',installedProject.id)}><I n="Play"/>{tr('اجرای VODKA','Open VODKA')}</button> :
+                    <button className="btn primary" disabled={!!busy||!projectActive}
+                      onClick={()=>libraryAction('install-project',project.id)}><I n="CloudDownload"/>
+                      {busy==='install-project'?tr('در حال نصب…','Installing…'):tr('نصب','Install')}</button>}
+                </div>
+              </section>}
             </section>
           </>
         )}
@@ -997,6 +1099,8 @@ function App() {
             </div>
           </>
         )}
+        {page === 4 && <GameShelf games={games} busy={busy} tr={tr} action={libraryAction}
+          add={chooseGame} icon={n=><I n={n} />} />}
         <footer>
           <span dir="ltr" lang="en">
             {appName}
@@ -1020,7 +1124,7 @@ function App() {
           <div className="line">
             <h2 id="modal-heading">
               {modal === 'game'
-                ? tr('بازی محلی', 'Local game')
+                ? tr('نسخهٔ محلی GTA VI', 'Local GTA VI build')
                 : modal === 'prefs'
                   ? settings
                   : modal === 'source'
@@ -1060,15 +1164,8 @@ function App() {
                   <button
                     className="btn"
                     disabled={!!busy}
-                    onClick={() =>
-                      task('remove', async () => {
-                        await request('remove')
-                        pin(null)
-                        show('')
-                      })
-                    }
-                  >
-                    {tr('حذف از لانچر', 'Unlink')}
+                    onClick={() => move(4)}>
+                    {tt[4]}
                   </button>
                 )}
                 <button className="more" onClick={() => move(3)}>
@@ -1136,15 +1233,16 @@ function App() {
                       'پس از بررسی SHA-256، لانچر بسته و نصاب بدون امضای دیجیتال باز می‌شود. نصب روی دسکتاپ با تأیید تو انجام می‌شود. فایل پرتابل در پوشه‌های دیگر تغییر نمی‌کند.',
                       'After SHA-256 verification, the launcher exits and unsigned Setup opens. Confirm in Setup to install on the desktop. Portable copies elsewhere stay unchanged.',
                     )}</p>
-                    <button className="btn primary" disabled={!!busy || tracker.fetching} onClick={installLauncher}>
+                    {tracking && <p>{errors.playing}</p>}
+                    <button className="btn primary" disabled={!!busy || tracker.fetching || tracking} onClick={installLauncher}>
                       <I n="CloudDownload" />
                       {tr('دانلود و اجرای نصاب', 'Download and open Setup')} <bdi>{(upgrade.size / 1048576).toFixed(1)} MB</bdi>
                     </button>
                   </>
                 )}
               </section>
-              <button className="choice" onClick={() => show('game')}>
-                {tr('مدیریت بازی محلی', 'Manage local game')}
+              <button className="choice" onClick={() => move(4)}>
+                {tr('مدیریت نسخه‌های GTA VI', 'Manage GTA VI builds')}
                 <I n={arrow} />
               </button>
               <button className="choice" onClick={() => show('source')}>
@@ -1188,8 +1286,8 @@ function App() {
               </p>
               <p>
                 {tr(
-                  'فهرست اولیه شامل ۱۰۸ پروژه از PortWatch است. برای پیشنهاد، پروژه باید در حال تست باشد، برای برند کارتت آمار داشته باشد، مصرف حافظه‌اش در ظرفیت سیستم جا شود و با حداقل ۲۰ گزارش، FPS مشخص و کمتر از یک کرش در ساعت داشته باشد.',
-                  'The snapshot includes 108 PortWatch projects. Recommendations require testing status, your GPU brand in the reports, memory within capacity, at least 20 reports, known FPS and fewer than one crash per hour.',
+                  'فهرست اولیه شامل ۱۰۸ پروژه از PortWatch است. پروژهٔ پیشنهادی باید لینک منبع، وضعیت تست، آمار برند کارت تو، مصرف حافظه در محدودهٔ سیستم، حداقل ۲۰ گزارش، FPS مشخص و کمتر از یک کرش در ساعت داشته باشد.',
+                  'The snapshot includes 108 PortWatch projects. Recommendations require a source link, testing status, your GPU brand in the reports, memory within capacity, at least 20 reports, known FPS and fewer than one crash per hour.',
                 )}
               </p>
               <p>

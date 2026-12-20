@@ -10,7 +10,7 @@
 
 A project with the highest reported frame rate can also exceed the memory on your graphics card. VI Smart Launcher puts those numbers next to each other. It reads a community report, checks the selected GPU and available system memory, and shows the gap in gigabytes. A project with incomplete evidence stays visible with its missing values marked.
 
-The launcher also opens a local game you select. It records the file's SHA-256 fingerprint and checks it again before each launch.
+The launcher also opens a local GTA VI build you select. It records the file's SHA-256 fingerprint and checks it again before each launch.
 
 ## Run on Windows
 
@@ -23,6 +23,26 @@ Use **Releases** on the repository page. Download one executable for **Windows 1
 | `SHA256SUMS.txt` | Compare the release hashes with `Get-FileHash .\Setup.exe -Algorithm SHA256` in PowerShell. |
 
 The preview executables are unsigned. The app starts in Persian. Select **English** in the top bar to switch languages. The interface remembers your choice.
+
+## Hardware recommendations
+
+Overview lists up to three active projects with a source link, matching GPU vendor, reported memory within capacity, at least 20 total reports, measured FPS and fewer than one crash per hour. The list uses vendor FPS when present, then fewer crashes and more reports to break ties. If nothing fits, the closest comparisons show memory gaps instead of a recommendation. These measurements do not guarantee performance on an individual PC.
+
+## Direct install
+
+**Install** downloads only the [VODKA v0.8.1 Windows compatibility layer](https://github.com/skuza-oss/vodka/releases/tag/v0.8.1). The launcher checks the pinned archive digest, extracts into a new local directory and verifies both executables before registering the build. **Open VODKA** is a separate action. Select your own supported game folder on first use. No game files are supplied. AMD support is experimental.
+
+Direct installation is independent of the ranking. Other projects link to their repository when listed. The package URL and hashes are fixed in the native host and cannot be changed by community reports.
+
+## Local GTA VI builds
+
+Open **Builds → Add build** and select a trusted executable you already have permission to use. Only the files you select are listed. Search by name or path to distinguish copies in different folders.
+
+![Two example GTA VI build profiles](docs/images/library.png)
+
+Use the sliders to name a build, choose a cover, save notes or require confirmation before launch. Pin one build to Overview for quick launch. Removing a profile leaves its files on disk. Your previous selection becomes the first profile on upgrade.
+
+Playtime measures the selected process started through this launcher and is saved when that process exits. Selecting a bootstrapper that starts another executable may undercount playtime. A forced shutdown can lose the current session. Covers, paths and play history stay in local SQLite.
 
 ## Update the launcher
 

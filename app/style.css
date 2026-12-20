@@ -1242,3 +1242,64 @@ html[dir='rtl'] .projectText > bdi {
     margin-top: 3px;
   }
 }
+.gameGrid, .gameEditor {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+}
+.gameEditor { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.gameCard, .gameEditor { overflow-wrap: anywhere; }
+.gameCard { overflow: hidden; }
+.gameInfo { padding: 16px 18px 20px; }
+.gameInfo h3 { margin: 0; font-size: 19px; flex: 1; }
+.gameInfo .line { margin-bottom: 4px; }
+.gameInfo small, .gameTime, .emptyGames p { color: var(--muted); }
+.gameTime { display:flex; align-items:center; gap:7px; font-size:13px; margin-bottom:18px; }
+.gameInfo .group { gap: 9px; }
+.gameInfo .primary { flex: 1; }
+.gameArt {
+  aspect-ratio: 5/3;
+  display: grid;
+  position: relative;
+  place-items: center;
+  background: linear-gradient(140deg,#15112733,#230f3380),url('bay.webp') center / cover;
+  overflow:hidden;
+}
+.gameCard:nth-child(3n+2) .gameArt {background-position: 12% center;}
+.gameCard:nth-child(3n) .gameArt {background-position: 88% center;}
+.gameArt img { width:100%; height:100%; object-fit:cover; position:absolute; }
+.gameArt span {font: italic 900 60px Arial; letter-spacing:-3px; color:white; text-shadow:0 6px 22px #18082e99;}
+.gameArt strong {position:absolute; inset-inline-start:14px; top:14px; background:#0f181ddd; color:var(--green); padding:6px 12px; border-radius:20px; font-size:13px;}
+.gameEditor .gameArt { margin:16px 0; border-radius:15px; }
+.gameEditor label, .gameEditor details { display:block; margin:18px 0; }
+.gameEditor input:not([type=checkbox]), .gameEditor textarea {
+  display:block; width:100%; padding:11px; margin-top:7px; border:1px solid #444052;
+  border-radius:10px; background:var(--bg); color:var(--text); font:inherit; resize:vertical;
+}
+.gameEditor summary { cursor:pointer; }
+.gameEditor .choice {display:flex;}
+.emptyGames {text-align:center; padding:60px 20px; background:radial-gradient(ellipse at top,#382039,var(--bg2) 85%);}
+.emptyGames svg {width:52px; height:52px; color:var(--accent); margin:0 auto 15px;}
+.buildPath {font-size:13px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin:4px 0 10px;}
+@media (max-width: 700px) {
+  .gameEditor {grid-template-columns:minmax(0,1fr);}
+  nav {overflow-x:auto; justify-content:space-between;}
+  nav button {flex-shrink:0; padding-inline:4px;}
+}
+.pickGrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr)); gap:14px; margin:14px 0; }
+.pick,.directProject {padding:20px; overflow-wrap:anywhere; min-width:0;}
+.pick .line {font-size:18px; margin-bottom:12px;}
+.pickRank {color:var(--accent);}
+.pickFps {display:flex; align-items:baseline; gap:9px; flex-wrap:wrap;}
+.pickFps bdi {font-size:22px; font-weight:700;}
+.pick small,.directProject small {color:var(--muted); font-size:12px;}
+.pick p,.directProject p {font-size:14px; color:#c8c6cf; margin:6px 0;}
+.pick>strong {display:block; font-size:13px; margin:12px 0;}
+.shortage,.directProject .shortage {color:var(--yellow);}
+.withinPick {color:var(--green);}
+.sourceJump {display:inline-flex; align-items:center; gap:5px; font-size:14px; color:var(--accent);}
+.sourceJump:hover {text-decoration:underline;}
+.directProject {display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:15px; margin:16px 0; background:linear-gradient(115deg,#282037,#1b1a25);}
+.directProject h3 {margin:6px 0; text-align:left;}
+[dir=rtl] .directProject h3 {text-align:right;}
+.directProject>div:first-child {flex:1 1 420px; min-width:0;}

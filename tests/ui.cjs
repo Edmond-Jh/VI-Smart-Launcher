@@ -52,7 +52,7 @@ async function test() {
     const catalog = base.rows.map((r) => ({
       name: r.name,
       id: r.id,
-      repo: r.repo,
+      repo: r.id === 'vodka' ? r.repo : undefined,
       status: r.id === 'cnf' ? 'retired' : r.status,
     }))
     catalog.push({ id: 'fixture-new', name: 'Sample build', status: 'nominated' })
@@ -138,6 +138,18 @@ async function test() {
     await page.reload()
     await btn('Browse projects').waitFor()
     await snap('home-en')
+    assert.ok(await page.locator('.pick').count() <= 3)
+    assert.equal(await btn('Install').count(),1)
+    await page.route(url+'install-project', async route=>{
+      assert.equal(route.request().postData(),'vodka')
+      const state=await (await page.request.post(url+'state',{headers:{'X-VI':'1',Origin:new URL(url).origin},data:''})).json()
+      return route.fulfill({json:{ok:true,value:[{name:'VODKA',id:'test',hash:state.value.project.hash,path:'sample.exe',pid:0,elapsed:0}]}})
+    })
+    await btn('Install').click()
+    await btn('Open VODKA').waitFor()
+    await page.unroute(url+'install-project')
+    await page.reload()
+    await btn('Add local build').waitFor()
     assert.equal(updateChecks, 2)
     await btn('Browse projects').click()
     await page.locator('.syncWarning').filter({ hasText: 'DNS' }).waitFor()
@@ -176,9 +188,63 @@ async function test() {
     await btn('File check').click()
     assert.equal(await btn('Run scan').isDisabled(), true)
     await btn('Overview').click()
-    await btn('Add local game').click()
+    await btn('Add local build').click()
     await btn('Choose EXE').waitFor()
     await btn('Close').click()
+    let shelf = []
+    for (const key of ['library','add','profile','favorite','remove','launch']) {
+      await page.route(url + key, route => {
+        const id = route.request().postData()
+        if (key === 'add') {
+          const name = shelf.length ? 'GTA VI • Backup' : 'GTA VI • Main'
+          shelf.push({id:name,name,path:'C:\\Games\\'+(shelf.length?'Archive':'Current')+'\\Game.exe',favorite:false,confirmLaunch:false,
+            notes:'',hash:'a'.repeat(64),pid:0,elapsed:0,last:0})
+        }
+        if (key === 'profile') {
+          const data = JSON.parse(id)
+          Object.assign(shelf.find(g=>g.id===data.id),data)
+        }
+        if (key === 'favorite') shelf.find(g=>g.id===id).favorite=true
+        if (key === 'remove') shelf=shelf.filter(g=>g.id!==id)
+        return route.fulfill({json:{ok:true,value:shelf}})
+      })
+    }
+    await btn('Builds').click()
+    await page.getByText('Add your first build').waitFor()
+    await btn('Add build').click()
+    await btn('Profile GTA VI • Main').waitFor()
+    await btn('Add build').click()
+    await btn('Profile GTA VI • Backup').waitFor()
+    const searchBuild = page.getByPlaceholder('Search by build name or path')
+    await searchBuild.fill('archive')
+    assert.equal(await page.locator('.gameCard').count(),1)
+    await searchBuild.fill('')
+    await btn('Favorite GTA VI • Main').click()
+    await btn('Favorites').click()
+    await btn('Profile GTA VI • Backup').waitFor({state:'hidden'})
+    await btn('Favorites').click()
+    await page.locator('.toast').waitFor({state:'hidden',timeout:8000})
+    await snap('library-en')
+    await btn('Profile GTA VI • Main').click()
+    await page.getByLabel('Build name').fill('GTA VI • Test')
+    await page.getByLabel('Ask before launching this build').check()
+    await btn('Save profile').click()
+    await btn('Profile GTA VI • Test').waitFor()
+    assert.equal(shelf[0].confirmLaunch,true)
+    await btn('فارسی').click()
+    await page.setViewportSize({width:390,height:780})
+    await btn('پروفایل GTA VI • Test').waitFor()
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
+    await snap('library-fa')
+    await page.setViewportSize({width:1280,height:860})
+    await btn('English').click()
+    await btn('Profile GTA VI • Test').click()
+    await btn('Remove profile').click()
+    await btn('Confirm removal').click()
+    await btn('Profile GTA VI • Backup').waitFor()
+    assert.equal(shelf.length,1)
+    await page.unroute(url+'library')
+    console.log('Build profiles UI PASS: add, favorite, profile, Persian mobile layout, unlink')
     await page.reload()
     await btn('Projects').click()
     await page.getByLabel('Filter', { exact: true }).selectOption('star')

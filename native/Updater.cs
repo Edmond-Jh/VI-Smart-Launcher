@@ -54,7 +54,10 @@ internal static class Updater {
             uri.UserInfo=="" && uri.Host=="release-assets.githubusercontent.com";
     }
     internal static void Download(Package p,string path){
-        var uri=new Uri("https://github.com/"+Repo+"/releases/download/"+p.Tag+"/Setup.exe");
+        DownloadAsset(new Uri("https://github.com/"+Repo+"/releases/download/"+p.Tag+"/Setup.exe"),p.Size,path);
+    }
+    internal static void DownloadAsset(Uri uri,long size,string path){
+        ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
         var timer=Stopwatch.StartNew();
         for(int hop=0;hop<=1;hop++){
             var req=(HttpWebRequest)WebRequest.Create(uri);
@@ -68,17 +71,17 @@ internal static class Updater {
                     if(!Uri.TryCreate(res.Headers["Location"],UriKind.Absolute,out uri) || !AllowedRedirect(uri))throw Invalid();
                     continue;
                 }
-                if(res.StatusCode!=HttpStatusCode.OK || (res.ContentLength>=0 && res.ContentLength!=p.Size))throw Invalid();
+                if(res.StatusCode!=HttpStatusCode.OK || (res.ContentLength>=0 && res.ContentLength!=size))throw Invalid();
                 using(var input=res.GetResponseStream())
                 using(var output=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
                     byte[] buf=new byte[32768];
                     int count;
                     while((count=input.Read(buf,0,buf.Length))>0){
                         if(timer.ElapsedMilliseconds>60000)throw new InvalidOperationException("timeout");
-                        if(output.Length+count>p.Size)throw Invalid();
+                        if(output.Length+count>size)throw Invalid();
                         output.Write(buf,0,count);
                     }
-                    if(output.Length!=p.Size)throw Invalid();
+                    if(output.Length!=size)throw Invalid();
                 }
                 return;
             }
